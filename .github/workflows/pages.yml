@@ -7,19 +7,16 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: chemical-laboratory-pages
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      artifact_name: ${{ steps.artifact-meta.outputs.name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,13 +29,50 @@ jobs:
         run: npm test
       - name: تدقيق وتجهيز الملفات العامة فقط
         run: node scripts/build.mjs --out "$RUNNER_TEMP/chemical-laboratory-site"
-      - uses: actions/configure-pages@v5
+      - name: تسمية حزمة هذا البناء
+        id: artifact-meta
+        run: echo "name=chemical-laboratory-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
-          name: chemical-laboratory-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ steps.artifact-meta.outputs.name }}
           path: ${{ runner.temp }}/chemical-laboratory-site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/configure-pages@v5
+      - name: تحقق من ظهور الحزمة قبل النشر
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_ARTIFACT: ${{ needs.build.outputs.artifact_name }}
+        run: |
+          node --input-type=module <<'NODE'
+          const endpoint = `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}/artifacts?per_page=100`;
+          const headers = {Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
+          for (let attempt = 1; attempt <= 6; attempt++) {
+            const response = await fetch(endpoint, {headers});
+            if (!response.ok) throw new Error(`Artifact API returned ${response.status}`);
+            const data = await response.json();
+            const artifact = data.artifacts.find(item => item.name === process.env.EXPECTED_ARTIFACT && !item.expired);
+            if (artifact) {console.log(`Verified uploaded Pages artifact ${artifact.id}`); break;}
+            if (attempt === 6) throw new Error('The expected Pages artifact is not visible; deployment was not attempted.');
+            await new Promise(resolve => setTimeout(resolve, 10000));
+          }
+          NODE
       - name: النشر
         id: deployment
         uses: actions/deploy-pages@v4
         with:
-          artifact_name: chemical-laboratory-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact_name: ${{ needs.build.outputs.artifact_name }}
