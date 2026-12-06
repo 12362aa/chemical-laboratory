@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f3fa">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <meta name="description" content="المعمل الكيميائي: تعلّم كيمياء الصف الثالث الثانوي بالتجربة والملاحظة والتفسير، مع معامل تفاعلية وتدريب ومراجعات.">
+  <title>المعمل الكيميائي | جرّب، لاحظ، افهم</title>
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem('chemical-lab:theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch{document.documentElement.dataset.theme='light'}</script>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./src/study.css">
+  <link rel="stylesheet" href="./src/identity.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">تخطَّ إلى المحتوى</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#home" aria-label="المعمل الكيميائي — الرئيسية">
+        <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><rect x="2" y="2" width="44" height="44" rx="7" fill="currentColor" opacity=".12"/><path d="m24 10 12 7v14l-12 7-12-7V17Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="m17 20 7-4 7 4m0 8-7 4-7-4" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="24" cy="24" r="3" fill="currentColor"/></svg>
+        <span><strong>المعمل الكيميائي</strong><small>جرّب، لاحظ، افهم</small></span>
+      </a>
+      <nav class="header-nav" aria-label="التنقل الرئيسي">
+        <a href="#home" data-nav="home">الأبواب الخمسة</a>
+        <a href="#practice" data-nav="practice">مساحة التدريب</a>
+        <button id="open-search" class="icon-button" type="button" aria-label="البحث في الدروس"><span aria-hidden="true">⌕</span><span class="button-label">بحث</span></button>
+        <button id="theme-toggle" class="icon-button" type="button" aria-label="تفعيل الوضع الداكن" aria-pressed="false"><span aria-hidden="true">◐</span><span class="button-label">المظهر</span></button>
+      </nav>
+    </div>
+  </header>
+  <main id="main-content" tabindex="-1"><div class="page-loading" role="status"><span class="loading-mark" aria-hidden="true"></span><p>نجهّز منضدة التعلّم…</p></div></main>
+  <footer class="site-footer"><div><a class="footer-brand" href="#home">المعمل الكيميائي</a><p>الفهم يبدأ بسؤال، ويكبر بالتجربة.</p></div><p>محاكاة تعليمية لكيمياء الصف الثالث الثانوي · ٢٠٢٦ / ٢٠٢٧<br><a href="https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry3/Term1/StudentBook/Chemistry_Arabic_Sec3.pdf" target="_blank" rel="noopener noreferrer">كتاب الطالب الرسمي — مرجع المحتوى</a></p></footer>
+  <dialog id="search-dialog" class="search-dialog" aria-labelledby="search-title"><div class="dialog-heading"><h2 id="search-title">عن أي فكرة تبحث؟</h2><button id="close-search" type="button" class="icon-button" aria-label="إغلاق البحث">×</button></div><label for="site-search">اسم باب أو درس أو مفهوم</label><input id="site-search" type="search" placeholder="ابحث في دروس الكيمياء…" autocomplete="off"><div id="search-results" class="search-results" aria-live="polite"></div></dialog>
+  <div id="app-notice" class="app-notice" role="status" aria-live="polite"></div>
+  <noscript><p class="status-card">تحتاج المعامل والتدريبات إلى تشغيل JavaScript في المتصفح.</p></noscript>
+</body>
+</html>

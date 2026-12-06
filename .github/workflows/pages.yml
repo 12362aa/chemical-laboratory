@@ -1,0 +1,44 @@
+name: نشر المعمل الكيميائي
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: chemical-laboratory-pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: تجهيز البيئة
+        run: npm ci
+      - name: اختبارات الحسابات والصيغ والخادم
+        run: npm test
+      - name: تدقيق وتجهيز الملفات العامة فقط
+        run: node scripts/build.mjs --out "$RUNNER_TEMP/chemical-laboratory-site"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          name: chemical-laboratory-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/chemical-laboratory-site
+      - name: النشر
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: chemical-laboratory-${{ github.run_id }}-${{ github.run_attempt }}

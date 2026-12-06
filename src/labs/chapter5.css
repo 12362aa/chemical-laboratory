@@ -1,0 +1,24 @@
+.c5-lab{--c5-panel:rgba(123,103,155,.075);--c5-glass:url(#c5-glass);color:var(--text,#302d40);position:relative;isolation:isolate}
+.c5-lab .c5-controls,.c5-lab .c5-readings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.85rem}
+.c5-lab .c5-controls label{display:block;line-height:1.7;margin-bottom:.35rem;font-weight:650}
+.c5-lab .c5-controls select,.c5-lab .c5-controls input{width:100%;max-width:100%;min-height:44px;font:inherit}
+.c5-lab .lab-toolbar{display:flex;gap:.45rem;flex-wrap:wrap;margin-bottom:1rem}
+.c5-lab button{min-height:44px;max-width:100%;font:inherit;white-space:normal}
+.c5-lab .c5-viewport{margin:1rem 0;border:1px solid rgba(130,110,155,.25);border-radius:18px;background:linear-gradient(160deg,rgba(153,121,202,.055),transparent);overflow:hidden;touch-action:pan-y}
+.c5-lab .c5-viewport:focus-visible,.c5-lab button:focus-visible,.c5-lab select:focus-visible,.c5-lab input:focus-visible{outline:3px solid #b173e6;outline-offset:3px}
+.c5-lab svg{width:100%;height:auto;display:block;font-family:inherit;overflow:visible}
+.c5-lab svg text{paint-order:stroke;stroke:var(--surface,#fff);stroke-width:2px;stroke-linejoin:round}
+.c5-lab svg text[style*="fill:white"]{stroke:transparent;stroke-width:0}
+.c5-lab .c5-position{cursor:pointer;outline:none}
+.c5-lab .c5-position:focus{stroke:#d79650;stroke-width:4px;fill:rgba(218,165,80,.15)}
+.c5-lab .reading{padding:.85rem;border:1px solid rgba(130,110,155,.22);border-radius:12px;min-width:0;display:flex;flex-direction:column;gap:.5rem;overflow-wrap:anywhere;line-height:1.75}
+.c5-lab .reading strong{font-weight:700;min-height:2em}
+.c5-lab .c5-instructions,.c5-lab .lab-note{line-height:1.9;overflow-wrap:anywhere;font-size:.94rem}
+.c5-lab .c5-progress{min-height:1.8em;line-height:1.8;font-weight:650}
+[data-theme=dark] .c5-lab{--c5-panel:rgba(150,130,180,.1);--c5-glass:url(#c5-glass);color:var(--text,#eee8f7)}
+[data-theme=dark] .c5-lab svg text{stroke:var(--surface,#201b2d)}
+@media(prefers-reduced-motion:reduce){.c5-lab *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+@media(max-width:480px){.c5-lab .lab-toolbar{display:grid;grid-template-columns:1fr 1fr}.c5-lab .lab-toolbar button{font-size:.86rem;padding:.55rem .3rem}.c5-lab .c5-controls,.c5-lab .c5-readings{grid-template-columns:1fr}.c5-lab .c5-instructions{font-size:.85rem}}
+
+.c5-lab .notebook-scroll{max-width:100%;overflow-x:auto}.c5-lab .lab-notebook{min-width:0;max-width:100%;overflow-wrap:anywhere}.c5-lab .notebook-heading{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}

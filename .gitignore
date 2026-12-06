@@ -1,0 +1,13 @@
+node_modules/
+tmp/
+_site/
+*.pdf
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+npm-debug.log*
+
+# Private working handoff; public source documentation lives in specs/.
+PROJECT_MAP.md
