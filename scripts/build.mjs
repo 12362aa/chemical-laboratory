@@ -18,7 +18,14 @@ const check = spawnSync(process.execPath,['scripts/audit.mjs'],{cwd:root,stdio:'
 if (check.status !== 0) process.exit(check.status || 1);
 await mkdir(out,{recursive:true});
 const files = [];
+// Keep earlier reference photographs locally without shipping unused assets.
+const unusedReferencePhotos = new Set([
+  'src/assets/photos/boiling-test-tubes-cc-by-sa-4.0.jpg',
+  'src/assets/photos/titration-chemical-analysis-cc-by-sa-4.0.jpg',
+  'src/assets/photos/titration-public-domain.jpg',
+]);
 async function copy(relative) {
+  if (unusedReferencePhotos.has(relative.split(path.sep).join('/'))) return;
   const source = path.join(root,relative), target = path.join(out,relative);
   const info = await lstat(source);
   if (info.isSymbolicLink()) throw new Error(`Public symlink is not permitted: ${relative}`);

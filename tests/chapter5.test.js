@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../src/chemistry/chapter5.js';
 import {chapter5} from '../src/data/chapter5.js';
+import {methaneDisplacement} from '../src/labs/chapter5.methane.js';
+import {ethyneCollectionFraction,ethyneVisibleCarbideGrains} from '../src/labs/chapter5.ethyne.js';
 test('الباب الخامس: 28 درسًا تغطي المصدر مع أمثلة وتدريبات مستقلة',()=>{
  assert.equal(chapter5.lessons.length,28);
  for(const [i,l] of chapter5.lessons.entries()) {
@@ -69,8 +71,23 @@ test('التصبن والبلمرة: حفظ الكمية والمتفاعل ال
  assert.equal(c.polymerDegree(28000,'C2H4'),1000); assert.equal(c.polymerDegree(0,'C2H4'),0);
  for(const bad of [-1,Infinity,NaN]) assert.throws(()=>c.esterStoichiometry(bad,1));
 });
+test('تحلل CaC2 يحدد الماء أو الكربيد الفائض من النسبة 1:2',()=>{
+ const waterLimited=c.calciumCarbideHydrolysis(0.4,1);
+ assert.equal(waterLimited.waterMoles,0.4);assert.equal(waterLimited.ethyneMoles,0.2);
+ assert.equal(waterLimited.remainingCarbideMoles,0.2);assert.equal(waterLimited.remainingWaterMoles,0);
+ assert.equal(waterLimited.limitingReagent,'الماء');
+ const exact=c.calciumCarbideHydrolysis(0.4,2);
+ assert.equal(exact.ethyneMoles,0.4);assert.equal(exact.remainingCarbideMoles,0);
+ assert.equal(exact.remainingWaterMoles,0);assert.equal(exact.limitingReagent,'النسبة الستوكيومترية');
+ const carbideLimited=c.calciumCarbideHydrolysis(0.4,3);
+ assert.equal(carbideLimited.ethyneMoles,0.4);assert.equal(carbideLimited.remainingCarbideMoles,0);
+ assert.ok(Math.abs(carbideLimited.remainingWaterMoles-0.4)<1e-12);assert.equal(carbideLimited.limitingReagent,'CaC2');
+ assert.equal(c.calciumCarbideHydrolysis(0.4,0).remainingCarbideMoles,0.4);
+ assert.equal(c.calciumCarbideHydrolysis(0,2).ethyneMoles,0);
+ for(const [n,ratio] of [[-1,2],[1,-1],[Infinity,2],[1,Infinity],[1e308,4]])assert.throws(()=>c.calciumCarbideHydrolysis(n,ratio));
+});
 
-import {experimentOptions,initialState,experimentReadings,experimentScene} from '../src/labs/chapter5.js';
+import {experimentOptions,initialState,advanceExperimentFrame,experimentReadings,experimentScene,ethyneFrameFromState,ethyneFallbackProgress} from '../src/labs/chapter5.js';
 test('كل بنود المصدر51 موزعة دون فقد على28درسًا',()=>{
  const ids=chapter5.lessons.flatMap(l=>l.coverageIds);assert.equal(ids.length,51);assert.equal(new Set(ids).size,51);
  assert.deepEqual(ids,Array.from({length:51},(_,i)=>`B5.${String(i+1).padStart(2,'0')}`));
@@ -85,7 +102,7 @@ test('كل مسارات الأجهزة تنتج رسومات وقراءات مح
    assert.ok(Object.values(r).every(v=>v!==undefined));states++;
   }
  }
- assert.equal(states,480);
+ assert.equal(states,484);
 });
 test('منع أخطاء المجموعات الفارغة والعائلات الموروثة والتجاوز العددي',()=>{
  for(const f of ['()','C()2','(())','((((C1000000)1000000)1000000)1000000)1000000'])assert.throws(()=>c.atoms(f));
@@ -142,6 +159,115 @@ test('الإزاحة الرمزية للجامع ترتبط بالكمية ول�
  const limited={...initialState('organic-saponification'),amount:0.5,alkali:0.9,active:true,progress:1};assert.match(experimentScene('organic-saponification',limited),/باقي الدهن/);
 });
 
+test('سطح الماء في منضدة الميثان يتبع التقدم والكمية الرمزيين ضمن الحدود',()=>{
+ assert.equal(methaneDisplacement(0,.8),0);
+ assert.equal(methaneDisplacement(.5,.4),.2);
+ assert.equal(methaneDisplacement(1,1),1);
+ assert.equal(methaneDisplacement(4,.8),.8);
+ assert.equal(methaneDisplacement(.7,-2),0);
+ assert.equal(methaneDisplacement(Number.NaN,.5),0);
+});
+
+test('جامع الإيثاين يتبع تقدم العرض والكمية الرمزيين بلا تدريج أو مردود مقاس',()=>{
+ assert.equal(ethyneCollectionFraction(0,.8),0);
+ assert.equal(ethyneCollectionFraction(.5,.4),.2);
+ assert.equal(ethyneCollectionFraction(1,1),1);
+ assert.equal(ethyneCollectionFraction(4,.8),.8);
+ assert.equal(ethyneCollectionFraction(.7,-2),0);
+ assert.equal(ethyneCollectionFraction(Number.NaN,.5),0);
+ assert.equal(ethyneCollectionFraction(.4,Number.POSITIVE_INFINITY),0);
+ assert.equal(ethyneCollectionFraction(1,.4,.5),.2);
+ assert.equal(ethyneVisibleCarbideGrains(0,.5,14),14);
+ assert.equal(ethyneVisibleCarbideGrains(.5,.5,14),7);
+ assert.equal(ethyneVisibleCarbideGrains(1,.5,14),0);
+ assert.equal(ethyneVisibleCarbideGrains(1,.5,14,.5),7);
+ assert.equal(ethyneVisibleCarbideGrains(1,.5,14,0),14);
+ assert.equal(ethyneVisibleCarbideGrains(1,0,14),0);
+ assert.equal(ethyneVisibleCarbideGrains(Number.NaN,.5,14),14);
+ assert.equal(ethyneVisibleCarbideGrains(.5,.5,Number.NaN),0);
+ assert.deepEqual(ethyneFrameFromState({active:false,progress:.65,amount:.4,motionTime:1.25}),{active:false,progress:.65,amount:.4,waterRatio:2,carbideConsumedFraction:1,time:1.25});
+ assert.deepEqual(ethyneFrameFromState({active:false,progress:1,amount:0,motionTime:2}),{active:false,progress:0,amount:0,waterRatio:2,carbideConsumedFraction:0,time:2});
+ assert.equal(ethyneFrameFromState({active:true,progress:1,amount:.4,waterRatio:1}).carbideConsumedFraction,.5);
+ assert.equal(ethyneFrameFromState({active:true,progress:1,amount:.4,waterRatio:0}).active,false);
+});
+
+test('قراءة تحضير الإيثاين تعرض المتفاعل المحدد والفائض من مدخلات الطالب',()=>{
+ const state={...initialState('organic-ethyne'),amount:.4,waterRatio:1,active:true,progress:1};
+ const readings=experimentReadings('organic-ethyne',state);
+ assert.equal(readings['المتفاعل المحدد'],'الماء');assert.equal(readings['الإيثاين النظري'],'٠٫٢ mol C2H2');
+ assert.equal(readings['CaC2 المتبقي'],'٠٫٢ mol (فائض)');assert.equal(readings['الماء المتبقي'],'٠ mol');
+ const excessWater=experimentReadings('organic-ethyne',{...state,waterRatio:3});
+ assert.equal(excessWater['المتفاعل المحدد'],'CaC2');assert.equal(excessWater['CaC2 المتبقي'],'٠ mol');
+ assert.equal(excessWater['الماء المتبقي'],'٠٫٤ mol');
+});
+
+test('الرسم البديل للإيثاين يطابق الفائض والغاز عند نقص الماء والتكافؤ وفائض الماء',()=>{
+ const sceneFor=waterRatio=>experimentScene('organic-ethyne',{...initialState('organic-ethyne'),amount:.4,waterRatio,active:true,progress:1});
+ const carbideGrains=scene=>(scene.match(/fill="#96958f"/g)||[]).length;
+ const waterLimited=sceneFor(1),equivalent=sceneFor(2),waterExcess=sceneFor(3);
+ assert.equal(carbideGrains(waterLimited),7);
+ assert.equal(carbideGrains(equivalent),0);
+ assert.equal(carbideGrains(waterExcess),0);
+ assert.match(waterLimited,/فائض.*CaC₂/);
+ assert.match(equivalent,/نسبة تكافؤ/);
+ assert.match(waterExcess,/فائض.*H₂O/);
+ assert.match(waterLimited,/ellipse cx="587\.5" cy="147"/);
+ assert.match(equivalent,/ellipse cx="587\.5" cy="174"/);
+ assert.match(waterExcess,/ellipse cx="587\.5" cy="174"/);
+});
+
+test('ماء قمع الإيثاين الاحتياطي يتناقص حسب النسبة الستوكيومترية والتقدم',()=>{
+ const state=waterRatio=>({...initialState('organic-ethyne'),amount:.4,waterRatio});
+ assert.equal(ethyneFallbackProgress(state(1),0).remainingWaterRatio,1);
+ assert.equal(ethyneFallbackProgress(state(1),1).remainingWaterRatio,0);
+ assert.equal(ethyneFallbackProgress(state(2),1).remainingWaterRatio,0);
+ assert.equal(ethyneFallbackProgress(state(3),1).remainingWaterRatio,1);
+ assert.equal(ethyneFallbackProgress(state(4),1).remainingWaterRatio,2);
+ assert.equal(ethyneFallbackProgress(state(0),1).remainingWaterRatio,0);
+ const dry=experimentScene('organic-ethyne',{...state(0),active:true,progress:.5});
+ assert.doesNotMatch(dry,/<rect x="132" y="[\d.]+" width="46" height="[\d.]+" rx="12" fill="#9ecbdc"/);
+ assert.doesNotMatch(dry,/<path d="M155,118/);
+ const excess=experimentScene('organic-ethyne',{...state(3),active:true,progress:1});
+ assert.match(excess,/<rect x="132" y="67\.25" width="46" height="5\.75" rx="12" fill="#9ecbdc"/);
+});
+
+test('تحضير الفينول يعرض شرط الكتاب ويبدل Cl إلى OH عند تمام العرض',()=>{
+ const type='organic-phenol-acidity',base={...initialState(type),mode:'prepare'};
+ assert.match(experimentScene(type,base),/كلوروبنزين/);
+ const before=experimentReadings(type,base);assert.match(before['شرط الكتاب'],/300°C.*300 atm/);
+ const done={...base,active:true,progress:1};
+ assert.match(experimentScene(type,done),/فينول/);
+ assert.match(experimentReadings(type,done)['المحصلة'],/C6H5Cl \+ NaOH → C6H5OH \+ NaCl/);
+});
+
+test('انتهاء التحول لا يوقف ساعة حركة الجهاز وإعادة التنفيذ تبدأ من الصفر',()=>{
+ const base={...initialState('organic-methane'),active:true,progress:1,motionTime:4};
+ const after=advanceExperimentFrame(base,100);
+ assert.equal(after.progress,1);assert.ok(after.motionTime>base.motionTime);
+ assert.equal(advanceExperimentFrame({...base,active:false},100).motionTime,4);
+});
+
+test('كشف الكربون والهيدروجين يطابق تسلسل الألوان في الجهاز والقراءات',()=>{
+ const type='organic-element-test';
+ const before=initialState(type);
+ const hydrated={...before,active:true,progress:.4};
+ const cloudy={...hydrated,progress:.7};
+ const wet={...before,mode:'wet'};
+ for(const [state,sulfate,limewater] of [
+  [before,'الكاشف أبيض','ماء الجير شفاف'],
+  [hydrated,'الكاشف أزرق','ماء الجير شفاف'],
+  [cloudy,'الكاشف أزرق','ماء الجير عكر'],
+  [wet,'الكاشف أزرق','ماء الجير شفاف'],
+ ]) {
+  const rendered=experimentScene(type,state);
+  assert.ok(rendered.includes(sulfate),sulfate);
+  assert.ok(rendered.includes(limewater),limewater);
+  assert.match(experimentReadings(type,state)['ماء الجير'],limewater.endsWith('عكر')?/تعكر أبيض/:/شفاف/);
+ }
+ assert.match(experimentReadings(type,hydrated)['كاشف الماء'],/أبيض → أزرق/);
+ assert.match(experimentReadings(type,wet)['كاشف الماء'],/قبل الفعل/);
+});
+
 test('أوزان معايير ورقة العضوية صريحة ومطابقة للنص ومجموع الدرجات',()=>{
  for(const q of chapter5.exam.questions.filter(q=>q.type==='written')){
   assert.equal(q.markingWeights.length,q.markingPoints.length,q.id);
@@ -161,4 +287,21 @@ test('درجات العضوية تتصل بالنموذج العام وفق ال
  assert.equal(scoreIntegrationStudy([q],{[q.id]:{marked:[3]}}).selfScore,1);
  const all=Object.fromEntries(chapter5.exam.questions.filter(q=>q.type==='written').map(q=>[q.id,{marked:q.markingPoints.map((_,i)=>i)}]));
  assert.equal(scoreIntegrationStudy(chapter5.exam.questions,all).selfScore,48);
+});
+
+test('تصحيحات تدقيق المصدر في الفينول والأحماض والإسترات والداكرون محفوظة',()=>{
+ const lesson=n=>chapter5.lessons.find(item=>item.id===`5-${n}`);
+ assert.match(lesson(20).explanation.join(' '),/43°C.*65°C/);
+ assert.match(lesson(20).questions.find(q=>q.id==='5-20-q4').modelAnswer,/2C6H5OH \+ 2Na → 2C6H5ONa \+ H2/);
+ assert.match(lesson(20).questions.find(q=>q.id==='5-20-q4').modelAnswer,/C6H5OH \+ NaOH → C6H5ONa \+ H2O/);
+ const boiling=lesson(23).explanation.join(' ');
+ for(const value of ['100°C','78°C','118°C','98°C'])assert.ok(boiling.includes(value),`درجة الغليان المفقودة: ${value}`);
+ const ammonolysis=lesson(26).equations.find(item=>item.equation.includes('C6H5COOC2H5 + NH3'));
+ assert.ok(ammonolysis);
+ assert.match(ammonolysis.equation,/C6H5COOC2H5 \+ NH3 → C6H5CONH2 \+ C2H5OH/);
+ assert.equal(c.isBalanced([[1,'C6H5COOC2H5'],[1,'NH3']],[[1,'C6H5CONH2'],[1,'C2H5OH']]),true);
+ const dacron=lesson(28).equations.find(item=>item.equation.includes('C(=O)'))?.equation;
+ assert.ok(dacron);
+ assert.equal((dacron.match(/C\(=O\)/g)||[]).length,2);
+ assert.match(dacron,/\[–O–CH2–CH2–O–C\(=O\)–C6H4–C\(=O\)–\]n/);
 });

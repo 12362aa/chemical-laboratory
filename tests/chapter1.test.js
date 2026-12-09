@@ -111,6 +111,29 @@ test('اتجاه SVG: الرمز والشحنة والتوزيع داخل مقط
  assert.match(svgText(0,0,'[Ar]3d⁵4s⁰'),/<tspan direction="ltr" unicode-bidi="embed">\[Ar\]3d⁵4s⁰<\/tspan>/);
 });
 
+test('مشهد الفرن المقطعي يميز شحنة الكوك عن غاز مدركس ويعرض تحول الحديد',async()=>{
+ const {reductionFurnaceScene}=await import('../src/labs/chapter1.js');
+ const common={phase:.7,time:1.4,oreColor:'#a8523e',ore:'Fe2O3'};
+ const blast=reductionFurnaceScene({...common,route:'blast',stage:0,gas:''});
+ const blastReaction=reductionFurnaceScene({...common,route:'blast',stage:2,gas:'الجريان الغازي: CO'});
+ const blastProduct=reductionFurnaceScene({...common,route:'blast',stage:3,gas:'الجريان الغازي: CO2'});
+ const midrexStart=reductionFurnaceScene({...common,route:'midrex',stage:0,gas:'CH4'});
+ const midrexGas=reductionFurnaceScene({...common,route:'midrex',stage:1,gas:'CO + H2'});
+ const midrexProduct=reductionFurnaceScene({...common,route:'midrex',stage:3,gas:'غاز خارج: CO2 + H2O'});
+ assert.match(blast,/خام الهيماتيت/);assert.match(blast,/الكوك/);assert.match(blast,/هواء داخل/);
+ assert.match(blastReaction,/CO/);assert.match(blastProduct,/حديد/);
+ assert.match(midrexStart,/الغاز الطبيعي/);assert.match(midrexStart,/CH₄/);assert.doesNotMatch(midrexStart,/الكوك/);
+ assert.match(midrexGas,/CO/);assert.match(midrexGas,/H₂/);
+ assert.match(blastReaction,/data-coke-combustion/);assert.match(blastProduct,/data-solid-iron/);assert.doesNotMatch(blastProduct,/data-molten-iron/);
+ assert.match(midrexProduct,/data-solid-iron/);assert.match(midrexProduct,/حديد صلب/);
+ for(const scene of [midrexStart,midrexGas,midrexProduct]){
+  assert.doesNotMatch(scene,/data-coke-combustion|data-molten-iron/,'الاختزال المباشر لا يعرض كوكًا مشتعلًا أو حديدًا مصهورًا');
+  const inlet=scene.match(/<g data-reduction-inlet="CO \+ H2">[\s\S]*?<\/g>/)?.[0];
+  assert.ok(inlet);assert.match(inlet,/CO/);assert.match(inlet,/H₂/);assert.doesNotMatch(inlet,/CO₂|H₂O/,'النواتج الخارجة لا تحل محل الغاز المختزل الداخل');
+ }
+ for(const scene of [blast,blastReaction,blastProduct,midrexStart,midrexGas,midrexProduct])assert.doesNotMatch(scene,/undefined|NaN/);
+});
+
 test('أوزان معايير الورقة تطابق نص التصحيح ومجموع الدرجات',()=>{
  for(const q of chapter1.exam.questions.filter(q=>q.type==='written')){assert.equal(q.markingWeights.length,q.markingPoints.length,q.id);assert.equal(q.markingWeights.reduce((sum,n)=>sum+n,0),q.marks,q.id);assert.ok(q.markingWeights.every(n=>n>0));}
  assert.deepEqual(chapter1.exam.questions.find(q=>q.id==='1-e4').markingWeights,[2,2,2]);

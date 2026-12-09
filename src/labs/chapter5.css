@@ -4,7 +4,7 @@
 .c5-lab .c5-controls select,.c5-lab .c5-controls input{width:100%;max-width:100%;min-height:44px;font:inherit}
 .c5-lab .lab-toolbar{display:flex;gap:.45rem;flex-wrap:wrap;margin-bottom:1rem}
 .c5-lab button{min-height:44px;max-width:100%;font:inherit;white-space:normal}
-.c5-lab .c5-viewport{margin:1rem 0;border:1px solid rgba(130,110,155,.25);border-radius:18px;background:linear-gradient(160deg,rgba(153,121,202,.055),transparent);overflow:hidden;touch-action:pan-y}
+.c5-lab .c5-viewport{margin:1rem 0;border:1px solid #b6c7d0;border-radius:15px;background:radial-gradient(ellipse at 28% 12%,#fff8 0,transparent 60%),linear-gradient(180deg,#e8f0f3 0%,#f8fbfc 72%,#d5dfe3 72.3%,#eef2f3 74%,#e2e9ec 100%);box-shadow:inset 0 1px 5px #fff8,inset 0 -2px 8px #61778518;overflow:hidden;touch-action:pan-y}
 .c5-lab .c5-viewport:focus-visible,.c5-lab button:focus-visible,.c5-lab select:focus-visible,.c5-lab input:focus-visible{outline:3px solid #b173e6;outline-offset:3px}
 .c5-lab svg{width:100%;height:auto;display:block;font-family:inherit;overflow:visible}
 .c5-lab svg text{paint-order:stroke;stroke:var(--surface,#fff);stroke-width:2px;stroke-linejoin:round}
@@ -14,11 +14,70 @@
 .c5-lab .reading{padding:.85rem;border:1px solid rgba(130,110,155,.22);border-radius:12px;min-width:0;display:flex;flex-direction:column;gap:.5rem;overflow-wrap:anywhere;line-height:1.75}
 .c5-lab .reading strong{font-weight:700;min-height:2em}
 .c5-lab .c5-instructions,.c5-lab .lab-note{line-height:1.9;overflow-wrap:anywhere;font-size:.94rem}
+.c5-lab .c5-photo-credit{color:var(--muted,#51596b);font-size:.8rem;line-height:1.8;overflow-wrap:anywhere;margin-block:-.35rem 1rem}
+.c5-lab .c5-photo-credit a{text-decoration:underline;text-underline-offset:.15em}
+.c5-lab .c5-reflux-viewport{background:radial-gradient(ellipse at 30% 9%,#fff9,transparent 52%),linear-gradient(#dbe7eb 0%,#edf4f5 50%,#bbcbd0 50.3%,#e5ebed 57%,#f3f4f6 100%)}
 .c5-lab .c5-progress{min-height:1.8em;line-height:1.8;font-weight:650}
 [data-theme=dark] .c5-lab{--c5-panel:rgba(150,130,180,.1);--c5-glass:url(#c5-glass);color:var(--text,#eee8f7)}
+[data-theme=dark] .c5-lab .c5-viewport{border-color:#4b6173;background:radial-gradient(ellipse at 27% 13%,#a5cada12,transparent 60%),linear-gradient(180deg,#202e3a 0%,#273a48 72%,#182a38 72.3%,#354752 74%,#273c49 100%);box-shadow:inset 0 1px 5px #effaff0a,inset 0 -2px 8px #0002}
+[data-theme=dark] .c5-lab .c5-reflux-viewport{background:radial-gradient(ellipse at 30% 9%,#d5eef41b,transparent 53%),linear-gradient(#20313d 0%,#2d414c 50%,#182934 50.3%,#324650 57%,#233241 100%)}
 [data-theme=dark] .c5-lab svg text{stroke:var(--surface,#201b2d)}
 @media(prefers-reduced-motion:reduce){.c5-lab *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 @media(max-width:480px){.c5-lab .lab-toolbar{display:grid;grid-template-columns:1fr 1fr}.c5-lab .lab-toolbar button{font-size:.86rem;padding:.55rem .3rem}.c5-lab .c5-controls,.c5-lab .c5-readings{grid-template-columns:1fr}.c5-lab .c5-instructions{font-size:.85rem}}
 
 .c5-lab .notebook-scroll{max-width:100%;overflow-x:auto}.c5-lab .lab-notebook{min-width:0;max-width:100%;overflow-wrap:anywhere}.c5-lab .notebook-heading{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+
+/* Reflux bench: a physical apparatus beside the molecular explanation. */
+.c5-lab .c5-reflux-stage{position:relative;display:grid;grid-template-columns:minmax(0,1.55fr) minmax(235px,.85fr);gap:14px;align-items:start;max-width:100%;padding:12px;background:linear-gradient(130deg,#d9e3e4,#f8faf8 62%,#d7e5e6)}
+.c5-lab .c5-reflux-canvas{grid-row:span 2;display:block;width:100%;height:clamp(370px,48vw,610px);min-width:0;border-radius:9px;background:#5a696c}
+.c5-lab .c5-reflux-photo{margin:0;min-width:0;align-self:start;border:1px solid #8da4ad;border-radius:9px;overflow:hidden;background:#e4eced;box-shadow:0 10px 20px #26333b25}
+.c5-lab .c5-reflux-photo img{display:block;width:100%;height:clamp(160px,20vw,260px);object-fit:cover}
+.c5-lab .c5-reflux-photo figcaption{padding:6px 9px;text-align:center;font-size:.82rem;color:#233640;background:#f4f7f6}
+.c5-lab .c5-reflux-model{min-width:0;align-self:end;background:#f7f7f3;border:1px solid #b5c8ca;border-radius:9px;overflow:hidden}
+.c5-lab .c5-reflux-model svg{display:block;width:100%;height:auto}
+.c5-lab .c5-reflux-model svg text{font-size:18px}
+[data-theme=dark] .c5-lab .c5-reflux-stage{background:linear-gradient(130deg,#243943,#314953 62%,#1d3038)}
+[data-theme=dark] .c5-lab .c5-reflux-model{background:#263a43;border-color:#4d6a74}
+@media(max-width:700px){.c5-lab .c5-reflux-stage{grid-template-columns:1fr;gap:9px;padding:8px}.c5-lab .c5-reflux-canvas{grid-row:auto;height:clamp(390px,115vw,620px)}.c5-lab .c5-reflux-photo img{height:170px}}
+
+/* Dry-distillation bench: distinct equipment, readable labels and a tangible scale. */
+.c5-lab .c5-methane-stage{max-width:100%;padding:10px;border:1px solid #91a5aa;border-radius:13px;background:linear-gradient(142deg,#33464b 0%,#697d7b 55%,#d2d9d3 100%);box-shadow:inset 0 1px 4px #ffffff35,0 12px 24px #273a4028;overflow:hidden}
+.c5-lab .c5-methane-canvas{display:block;width:100%;max-width:1040px;height:auto;min-height:360px;max-height:590px;aspect-ratio:16/10;margin:0 auto;border-radius:9px;background:#677578;touch-action:pan-y}
+.c5-lab .c5-methane-labels{display:flex;flex-wrap:wrap;gap:.45rem;margin:.65rem .15rem .25rem;direction:rtl}
+.c5-lab .c5-methane-labels span{padding:.38rem .68rem;border:1px solid #71898d;border-radius:999px;background:#f5f8f3;color:#25383e;font-size:.83rem;line-height:1.45}
+.c5-lab .c5-methane-note{margin:.45rem .2rem 0;color:#eff6f5;font-size:.82rem;line-height:1.8}
+[data-theme=dark] .c5-lab .c5-methane-stage{border-color:#526970;background:linear-gradient(142deg,#18282f 0%,#263d45 55%,#2e4146 100%)}
+[data-theme=dark] .c5-lab .c5-methane-labels span{border-color:#60767c;background:#273b42;color:#ecf4f2}
+@media(max-width:700px){.c5-lab .c5-methane-canvas{max-width:100%;min-height:390px;max-height:560px;aspect-ratio:3/4}}
+@media(max-width:480px){.c5-lab .c5-methane-stage{padding:6px}.c5-lab .c5-methane-labels span{font-size:.77rem}}
+
+/* A connected three-dimensional C/H evidence train. */
+.c5-lab .c5-element-stage{max-width:100%;padding:10px;border:1px solid #8ca1a5;border-radius:13px;background:linear-gradient(145deg,#33484d 0%,#6c7d7b 58%,#dce1d9 100%);box-shadow:inset 0 1px 4px #ffffff35,0 12px 24px #273a4028;overflow:hidden}
+.c5-lab .c5-element-canvas{display:block;width:100%;height:clamp(390px,48vw,590px);min-width:0;max-width:1080px;margin:0 auto;border-radius:9px;background:#5b6b6d;touch-action:pan-y}
+.c5-lab .c5-element-note{margin:.45rem .2rem 0;color:#eff6f5;font-size:.82rem;line-height:1.8}
+[data-theme=dark] .c5-lab .c5-element-stage{border-color:#526970;background:linear-gradient(145deg,#18282f 0%,#263d45 58%,#314247 100%)}
+@media(max-width:700px){.c5-lab .c5-element-stage{padding:8px}.c5-lab .c5-element-canvas{height:clamp(430px,125vw,580px)}}
+@media(max-width:480px){.c5-lab .c5-element-stage{padding:6px}}
+
+/* Ethyne preparation: a connected three-dimensional gas preparation train. */
+.c5-lab .c5-ethyne-stage{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(215px,.8fr);gap:12px;align-items:center;max-width:100%;padding:11px;border:1px solid #8ca1a5;border-radius:13px;background:linear-gradient(145deg,#33484d 0%,#6e807c 58%,#dce2dc 100%);box-shadow:inset 0 1px 4px #ffffff35,0 12px 24px #273a4028;overflow:hidden}
+.c5-lab .c5-ethyne-canvas{grid-row:span 2;display:block;width:100%;height:clamp(350px,42vw,520px);min-width:0;border-radius:9px;background:#687779;touch-action:pan-y}
+.c5-lab .c5-ethyne-labels{display:flex;flex-direction:column;gap:.48rem;min-width:0;direction:rtl}
+.c5-lab .c5-ethyne-labels span{padding:.48rem .68rem;border:1px solid #87999a;border-radius:8px;background:#f2f6f1;color:#25383e;font-size:.84rem;line-height:1.55;box-shadow:0 2px 6px #1b303018}
+.c5-lab .c5-ethyne-note{grid-column:2;margin:0;padding:.55rem .65rem;border-inline-start:3px solid #9bcbd1;border-radius:4px;background:#26383b;color:#eff7f5;font-size:.8rem;line-height:1.8}
+[data-theme=dark] .c5-lab .c5-ethyne-stage{border-color:#526970;background:linear-gradient(145deg,#18282f 0%,#263d45 58%,#314247 100%)}
+[data-theme=dark] .c5-lab .c5-ethyne-labels span{border-color:#60767c;background:#273b42;color:#ecf4f2}
+@media(max-width:700px){.c5-lab .c5-ethyne-stage{grid-template-columns:1fr;gap:9px;padding:8px}.c5-lab .c5-ethyne-canvas{grid-row:auto;height:clamp(330px,92vw,440px)}.c5-lab .c5-ethyne-labels{display:grid;grid-template-columns:1fr 1fr}.c5-lab .c5-ethyne-note{grid-column:1}}
+@media(max-width:420px){.c5-lab .c5-ethyne-stage{padding:6px}.c5-lab .c5-ethyne-labels{grid-template-columns:1fr}.c5-lab .c5-ethyne-labels span{font-size:.78rem}}
+
+/* Aldehyde distillation: connected glassware, with the molecular change below. */
+.c5-lab .c5-distillation-stage{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(220px,.8fr);gap:12px;max-width:100%;padding:11px;border:1px solid #8ca1a5;border-radius:13px;background:linear-gradient(145deg,#344b4b,#70857b 58%,#dce5d9);overflow:hidden}
+.c5-lab .c5-distillation-canvas{display:block;width:100%;height:clamp(345px,42vw,540px);min-width:0;border-radius:9px;background:#dbe5df;touch-action:pan-y}
+.c5-lab .c5-distillation-details{display:flex;flex-direction:column;gap:.7rem;min-width:0;align-self:center}
+.c5-lab .c5-distillation-note{margin:0;padding:.55rem .65rem;border-inline-start:3px solid #9bcbd1;border-radius:4px;background:#26383b;color:#eff7f5;font-size:.8rem;line-height:1.8}
+.c5-lab .c5-distillation-model{grid-column:1/-1;max-width:750px;width:100%;justify-self:center;background:#f7f7f3;border:1px solid #b5c8ca;border-radius:9px;overflow:hidden}
+[data-theme=dark] .c5-lab .c5-distillation-stage{border-color:#526970;background:linear-gradient(145deg,#182b30,#294347 58%,#31443e)}
+[data-theme=dark] .c5-lab .c5-distillation-model{background:#263a43;border-color:#4d6a74}
+@media(max-width:700px){.c5-lab .c5-distillation-stage{grid-template-columns:1fr;padding:8px;gap:9px}.c5-lab .c5-distillation-canvas{height:clamp(240px,68vw,410px)}.c5-lab .c5-distillation-details .c5-ethyne-labels{display:grid;grid-template-columns:1fr 1fr}}
+@media(max-width:420px){.c5-lab .c5-distillation-stage{padding:6px}.c5-lab .c5-distillation-details .c5-ethyne-labels{grid-template-columns:1fr}}

@@ -59,7 +59,13 @@ test('كل اختبار إضافي يغير فقط الدليل الذي يسن�
  assert.equal(qualitativeResult('anion','nitrate','ring',{disturb:true}).ring,false);
  assert.equal(qualitativeResult('anion','nitrate','concentrated',{copper:true}).copperEnhanced,true);
  assert.equal(qualitativeResult('anion','sulfite','silver',{heat:true}).color,'#353a3c');
- assert.equal(qualitativeResult('anion','chloride','silver',{light:true}).color,'#353a3c');
+ const chloride=qualitativeResult('anion','chloride','silver',{light:true});
+ const bromide=qualitativeResult('anion','bromide','silver',{light:true});
+ assert.equal(chloride.color,'#766198');
+ assert.match(chloride.observation,/البنفسجي/);
+ assert.equal(bromide.color,'#80858b');
+ assert.match(bromide.observation,/الرمادي/);
+ assert.doesNotMatch(qualitativeResult('anion','chloride','silver',{light:true,ammonia:true}).observation,/تحول راسب/);
  assert.equal(qualitativeResult('anion','iodide','silver',{light:true}).color,'#e4c34f');
  assert.equal(qualitativeResult('anion','phosphate','silver',{nitric:true}).precipitate,'');
  assert.equal(qualitativeResult('cation','copper','sulfide',{nitric:true}).precipitate,'');

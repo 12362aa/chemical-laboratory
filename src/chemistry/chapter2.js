@@ -24,16 +24,16 @@ export const anions=[
   test('permanganate','KMnO4 محمضة','يزول اللون البنفسجي؛ تتأكسد النيتريت إلى نترات.',['5NaNO2 + 2KMnO4 + 3H2SO4 → 5NaNO3 + K2SO4 + 2MnSO4 + 3H2O'],{fade:true})]},
  {id:'chloride',name:'الكلوريد',symbol:'Cl^-',group:'sulfuric',tests:[
   test('concentrated','H2SO4 مركز وتسخين','HCl عديم اللون؛ سحب بيضاء مع ساق مبللة بمحلول النشادر.',['2NaCl + H2SO4 → Na2SO4 + 2HCl','HCl + NH3 → NH4Cl'],{gas:'HCl',cloud:true}),
-  test('silver','AgNO3','راسب أبيض من AgCl، يسود بالضوء ويذوب في محلول النشادر المركز.',['NaCl + AgNO3 → NaNO3 + AgCl'],{precipitate:'AgCl',color:'#f3f0df',ammonia:'يذوب'})]},
+  test('silver','AgNO3','راسب أبيض من AgCl يذوب في محلول النشادر المركز.',['NaCl + AgNO3 → NaNO3 + AgCl'],{precipitate:'AgCl',color:'#f3f0df',ammonia:'يذوب',lightColor:'#766198',lightObservation:'تحول راسب كلوريد الفضة إلى البنفسجي بعد تعرضه للضوء.'})]},
  {id:'bromide',name:'البروميد',symbol:'Br^-',group:'sulfuric',tests:[
   test('concentrated','H2SO4 مركز وتسخين','HBr يتأكسد إلى Br2: أبخرة بنية محمرة تصفر ورقة النشا المبللة.',['2NaBr + H2SO4 → Na2SO4 + 2HBr','2HBr + H2SO4 → 2H2O + SO2 + Br2'],{gas:'Br2',gasColor:'#a45e36',detector:'#dfcb54'}),
-  test('silver','AgNO3','راسب أبيض مصفر من AgBr يذوب ببطء في النشادر المركز.',['NaBr + AgNO3 → NaNO3 + AgBr'],{precipitate:'AgBr',color:'#e8dfaa',ammonia:'يذوب ببطء'})]},
+  test('silver','AgNO3','راسب أبيض مصفر من AgBr يذوب ببطء في النشادر المركز.',['NaBr + AgNO3 → NaNO3 + AgBr'],{precipitate:'AgBr',color:'#e8dfaa',ammonia:'يذوب ببطء',lightColor:'#80858b',lightObservation:'تحول راسب بروميد الفضة إلى الرمادي بعد تعرضه للضوء.'})]},
  {id:'iodide',name:'اليوديد',symbol:'I^-',group:'sulfuric',tests:[
   test('concentrated','H2SO4 مركز وتسخين','أبخرة I2 بنفسجية؛ تزرق ورقة النشا المبللة.',['2KI + H2SO4 → K2SO4 + 2HI','2HI + H2SO4 → 2H2O + SO2 + I2'],{gas:'I2',gasColor:'#8957ba',detector:'#3549b4'}),
   test('silver','AgNO3','راسب أصفر من AgI لا يذوب في محلول النشادر.',['NaI + AgNO3 → NaNO3 + AgI'],{precipitate:'AgI',color:'#e4c34f',ammonia:'لا يذوب'})]},
  {id:'nitrate',name:'النترات',symbol:'NO3^-',group:'sulfuric',tests:[
   test('concentrated','H2SO4 مركز وتسخين','تتولد أبخرة حمض النيتريك ثم NO2 البني المحمر؛ تزداد بإضافة خراطة النحاس.',['2NaNO3 + H2SO4 → Na2SO4 + 2HNO3','4HNO3 → 2H2O + 4NO2 + O2','4HNO3 + Cu → Cu(NO3)2 + 2H2O + 2NO2'],{gas:'NO2',gasColor:'#a46d42'}),
-  test('ring','FeSO4 ثم H2SO4 مركز على الجدار','حلقة بنية عند السطح الفاصل دون رج أو تسخين؛ تكون مركب الحلقة البنية.',['2NaNO3 + 6FeSO4 + 4H2SO4 → 3Fe2(SO4)3 + Na2SO4 + 4H2O + 2NO','FeSO4 + NO → FeSO4.NO'],{ring:true})]},
+  test('ring','FeSO4 حديث التحضير ثم H2SO4 مركز على الجدار','حلقة بنية عند السطح الفاصل دون رج أو تسخين؛ تكون مركب الحلقة البنية.',['2NaNO3 + 6FeSO4 + 4H2SO4 → 3Fe2(SO4)3 + Na2SO4 + 4H2O + 2NO','FeSO4 + NO → FeSO4.NO'],{ring:true})]},
  {id:'phosphate',name:'الفوسفات',symbol:'PO4^3-',group:'barium',tests:[
   test('barium','BaCl2','راسب أبيض من Ba3(PO4)2 يذوب في HCl المخفف.',['2Na3PO4 + 3BaCl2 → Ba3(PO4)2 + 6NaCl'],{precipitate:'Ba3(PO4)2',color:'#f3f0df',acidSoluble:true}),
   test('silver','AgNO3','راسب أصفر من Ag3PO4 يذوب في النشادر وحمض النيتريك.',['Na3PO4 + 3AgNO3 → 3NaNO3 + Ag3PO4'],{precipitate:'Ag3PO4',color:'#e4c34f',ammonia:'يذوب',nitricSoluble:true})]},
@@ -56,9 +56,10 @@ export function qualitativeResult(kind,id,key,{excess=false,acid=false,ammonia=f
  if(!t)return{known:false,observation:'اختر اختبارًا موثقًا لهذه العينة؛ لا يثبت الجدول نتيجة لهذا الاختيار.',precipitate:'',equations:[],color:'transparent'};
  const dissolved=Boolean((excess&&t.excessSoluble)||(acid&&t.acidSoluble)||(ammonia&&t.ammonia&&t.ammonia!=='لا يذوب')||(nitric&&t.nitricSoluble)||(carbonatedWater&&t.carbonatedWater));
  const cleared=Boolean(prolongedGas&&t.excessGasClears),destroyed=Boolean(disturb&&t.ring);
- const darkened=Boolean((heat&&id==='sulfite'&&key==='silver')||(light&&['chloride','bromide'].includes(id)&&key==='silver'));
+ const darkened=heat&&id==='sulfite'&&key==='silver'&&!dissolved;
+ const exposedToLight=light&&t.lightColor&&!dissolved;
  const copperEnhanced=Boolean(copper&&id==='nitrate'&&key==='concentrated');
- const color=darkened?'#353a3c':air&&t.air?'#d6e1cd':t.air?'#f3f0df':t.color||'transparent';
+ const color=exposedToLight?t.lightColor:darkened?'#353a3c':air&&t.air?'#d6e1cd':t.air?'#f3f0df':t.color||'transparent';
  const additional=[];
  if(cleared||carbonatedWater&&t.carbonatedWater)additional.push('CaCO3 + CO2 + H2O → Ca(HCO3)2');
  if(acid&&dissolved){
@@ -68,7 +69,7 @@ export function qualitativeResult(kind,id,key,{excess=false,acid=false,ammonia=f
  const acidGas=acid&&dissolved&&['MgCO3','CaCO3'].includes(t.precipitate)?'CO2':'';
  return{...t,known:true,dissolved,ring:Boolean(t.ring&&!destroyed),cloud:Boolean(t.cloud&&!cleared),cleared,copperEnhanced,
   gas:acidGas||t.gas,precipitate:dissolved?'':t.precipitate||'',color,
-  observation:t.observation+(dissolved?' اختفى الراسب في الاختبار الإضافي.':'')+(acid&&t.acidSoluble===false?' بقي الراسب بعد إضافة الحمض.':'')+(ammonia&&t.ammonia==='لا يذوب'?' بقي الراسب مع النشادر.':'')+(air&&t.air?' تحول الراسب الأبيض إلى أبيض مخضر بالتعرض للهواء.':'')+(cleared?' زالت عكارة ماء الجير مع استمرار مرور CO2 لتكوّن Ca(HCO3)2 الذائب.':'')+(destroyed?' زال الدليل الحلقي عند رج الطبقتين أو تسخينهما.':'')+(darkened?' أصبح الراسب داكنًا بالشرط الإضافي المختار.':'')+(nitric&&t.nitricSoluble?(id==='copper'?' ذاب CuS في HNO3 الساخن.':' ذاب Ag3PO4 في HNO3.'):'')+(carbonatedWater&&t.carbonatedWater?' ذاب CaCO3 في الماء المحتوي على CO2.':'')+(copperEnhanced?' زادت كثافة أبخرة NO2 بإضافة خراطة Cu.':''),
+  observation:t.observation+(dissolved?' اختفى الراسب في الاختبار الإضافي.':'')+(acid&&t.acidSoluble===false?' بقي الراسب بعد إضافة الحمض.':'')+(ammonia&&t.ammonia==='لا يذوب'?' بقي الراسب مع النشادر.':'')+(air&&t.air?' تحول الراسب الأبيض إلى أبيض مخضر بالتعرض للهواء.':'')+(cleared?' زالت عكارة ماء الجير مع استمرار مرور CO2 لتكوّن Ca(HCO3)2 الذائب.':'')+(destroyed?' زال الدليل الحلقي عند رج الطبقتين أو تسخينهما.':'')+(darkened?' اسود الراسب عند التسخين.':'')+(exposedToLight?' '+t.lightObservation:'')+(nitric&&t.nitricSoluble?(id==='copper'?' ذاب CuS في HNO3 الساخن.':' ذاب Ag3PO4 في HNO3.'):'')+(carbonatedWater&&t.carbonatedWater?' ذاب CaCO3 في الماء المحتوي على CO2.':'')+(copperEnhanced?' زادت كثافة أبخرة NO2 بإضافة خراطة Cu.':''),
   equations:[...new Set([...t.equations,...additional])]};
 }
 const positive=(...n)=>n.every(x=>Number.isFinite(x)&&x>0);

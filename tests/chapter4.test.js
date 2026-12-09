@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as model4 from '../src/chemistry/chapter4.js';
+import {extractionFrameState} from '../src/labs/chapter4-extraction-scene.js';
 import {FARADAY,galvanicCell,cellPotential,electricCharge,equivalentMass,depositedMass,requiredCharge,electrolysisTime,molesOfElectrons,seriesDeposits,finiteDaniellTransfer,batteryState,corrosionTarget,electrolysisRoles} from '../src/chemistry/chapter4.js';
 import {chapter4} from '../src/data/chapter4.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} ≠ ${b}`);
@@ -42,7 +43,7 @@ test('SVG electrode captions isolate whole units, signed quantities and ionic br
 test('actual DC drawings connect the correct source polarity in plating, charging and electrolysis',()=>{
  const original=readFileSync(new URL('../src/labs/chapter4.js',import.meta.url),'utf8');
  const source=original.replace(/^import .*;\r?\n/gm,'').replace(/const cssURL=.*?;/,'const cssURL="";').replace('export function mountLab','function mountLab');
- const {drawers,configs}=new Function('esc','chemHTML','createNotebook',...Object.keys(model4),source+';return {drawers,configs};')(String,String,()=>({record(){},destroy(){}}),...Object.values(model4));
+ const {drawers,configs}=new Function('esc','chemHTML','createNotebook','extractionFrameState',...Object.keys(model4),source+';return {drawers,configs};')(String,String,()=>({record(){},destroy(){}}),extractionFrameState,...Object.values(model4));
  const cases=[
   ['silver-plating',{polarity:'correct',clean:true},'right'],
   ['silver-plating',{polarity:'reverse',clean:true},'left'],

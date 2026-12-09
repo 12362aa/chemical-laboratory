@@ -22,6 +22,13 @@ export function sodiumHydrogen(alcoholMoles,hydroxylCount=1){integer(hydroxylCou
 export function saponification(triglycerideMoles,alkaliMoles){const n=quantity(triglycerideMoles),oh=quantity(alkaliMoles),reacted=Math.min(n,oh/3);return{reacted,glycerol:reacted,soap:3*reacted,remainingFat:n-reacted,remainingAlkali:oh-3*reacted};}
 export function polymerDegree(polymerMass,monomerFormula){return checked(quantity(polymerMass)/molarMass(monomerFormula));}
 export function esterStoichiometry(acidMoles,alcoholMoles){const extent=Math.min(quantity(acidMoles),quantity(alcoholMoles));return{maximumEster:extent,maximumWater:extent,note:'حد ستوكيومتري نظري؛ الأسترة انعكاسية ولا يحسب النموذج مردود الاتزان'};}
+/** Theoretical CaC2 hydrolysis from the equation; waterRatio is mol H2O per mol CaC2. */
+export function calciumCarbideHydrolysis(carbideMoles,waterRatio){
+ const n=quantity(carbideMoles),ratio=quantity(waterRatio),water=checked(n*ratio),extent=Math.min(n,water/2);
+ return{waterMoles:water,extent,ethyneMoles:extent,calciumHydroxideMoles:extent,
+  remainingCarbideMoles:Math.max(0,n-extent),remainingWaterMoles:Math.max(0,water-2*extent),
+  limitingReagent:n===0?'لا مادة بداية':ratio<2?'الماء':ratio===2?'النسبة الستوكيومترية':'CaC2'};
+}
 export function oxidationProduct(alcoholClass,stage=1){integer(stage,1,2);if(alcoholClass==='primary')return stage===1?'ألدهيد':'حمض كربوكسيلي';if(alcoholClass==='secondary')return'كيتون';if(alcoholClass==='tertiary')return'لا أكسدة تحت الشروط المدروسة';throw new RangeError('تصنيف غير صالح');}
 export function dehydrationProduct(temperature){if(temperature===140)return{product:'C2H5OC2H5',alcoholMolecules:2,waterMolecules:1,label:'إيثر ثنائي الإيثيل'};if(temperature===180)return{product:'C2H4',alcoholMolecules:1,waterMolecules:1,label:'إيثين'};throw new RangeError('النموذج يميز شرطي الكتاب 140 و180 فقط');}
 export function directorPositions(group){if(['CH3','OH','NH2','Cl','Br'].includes(group))return[2,4,6];if(['NO2','CHO','COOH','COCH3'].includes(group))return[3,5];throw new RangeError('مجموعة خارج جرد الكتاب');}

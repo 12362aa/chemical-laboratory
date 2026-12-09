@@ -1,5 +1,22 @@
 import { escapeHTML as h, chemHTML, createNotebook } from './kit.js';
-import { hydrocarbonFormula, methaneChlorination, fermentation, sodiumHydrogen, saponification, esterStoichiometry, oxidationProduct, dehydrationProduct, directorPositions, acidGas, polymerDegree } from '../chemistry/chapter5.js';
+import { hydrocarbonFormula, methaneChlorination, fermentation, sodiumHydrogen, saponification, esterStoichiometry, calciumCarbideHydrolysis, oxidationProduct, dehydrationProduct, directorPositions, acidGas, polymerDegree } from '../chemistry/chapter5.js';
+
+export function ethyneFrameFromState(state) {
+ const amount=Number.isFinite(state.amount)?Math.min(1,Math.max(0,state.amount)):0;
+ const progress=amount>0&&Number.isFinite(state.progress)?Math.min(1,Math.max(0,state.progress)):0;
+ const waterRatio=Number.isFinite(state.waterRatio)?Math.min(4,Math.max(0,state.waterRatio)):2;
+ const carbideConsumedFraction=amount>0?calciumCarbideHydrolysis(amount,waterRatio).ethyneMoles/amount:0;
+ return {active:Boolean(state.active)&&amount>0&&waterRatio>0,progress,amount,waterRatio,carbideConsumedFraction,time:Number.isFinite(state.motionTime)?state.motionTime:0};
+}
+
+export function saponificationFrameFromState(state={}) {
+ const amount=Number.isFinite(state.amount)?Math.max(0,Math.min(1,state.amount)):0;
+ const alkali=Number.isFinite(state.alkali)?Math.max(0,Math.min(3,state.alkali)):0;
+ const progress=state.active&&Number.isFinite(state.progress)?Math.max(0,Math.min(1,state.progress)):0;
+ const water=state.mode==='water',maximum=water?amount:saponification(amount,alkali).reacted;
+ const reacted=maximum*progress,remainingFat=amount-reacted>1e-12?amount-reacted:0;
+ return {amount,progress,water,reacted,remainingFat,remainingFraction:amount>0?remainingFat/amount:0,soap:water?0:3*reacted,glycerol:reacted,moleculeProgress:maximum>0?progress:0};
+}
 
 export const experimentOptions = {
  'organic-origin': [['wohler','إعادة ترتيب سيانات الأمونيوم']],
@@ -21,7 +38,7 @@ export const experimentOptions = {
  'organic-alcohol-hydroxyl': [['sodium','قطعة Na في إيثانول'],['alkoxide','إيثوكسيد الصوديوم والماء'],['chloride','HCl / ZnCl2 لامائي'],['ester','تتبع O في الأسترة']],
  'organic-oxidation-dehydration': [['distil','أكسدة أولي وتقطير الألدهيد'],['reflux','أكسدة أولي بارتجاع إلى حمض'],['secondary','أكسدة كحول ثانوي'],['tertiary','ثالثي مع المؤكسد: لا تفاعل'],['ether','نزع ماء عند 140°C'],['ethene','نزع ماء عند 180°C']],
  'organic-polyols': [['glycol','إيثيلين جليكول: 2OH'],['glycerol','جليسرول: 3OH']],
- 'organic-phenol-acidity': [['sodium','مقارنة مع Na'],['base','مقارنة مع NaOH'],['hcl','مقارنة مع HCl']],
+ 'organic-phenol-acidity': [['prepare','تحضير الفينول من كلوروبنزين'],['sodium','مقارنة مع Na'],['base','مقارنة مع NaOH'],['hcl','مقارنة مع HCl']],
  'organic-phenol-detection': [['ferric','قطرات FeCl3'],['bromine','ماء البروم'],['bakelite','تكاثف مع فورمالدهيد']],
  'organic-acid-structure': [['formic','فورميك HCOOH'],['acetic','أستيك CH3COOH'],['oxalic','أوكساليك HOOC–COOH'],['benzoic','بنزويك'],['phthalic','فثاليك'],['palmitic','بالميتيك C15H31COOH']],
  'organic-acid-reactions': [['bicarbonate','إضافة NaHCO3 وجمع CO2'],['magnesium','قطعة Mg: H2'],['hydroxide','تعادل NaOH'],['oxidation','أكسدة الإيثانول بالهواء'],['reduction','اختزال الحمض إلى كحول']],
@@ -43,15 +60,49 @@ export function plainChem(value) {
 }
 const number = n => Number(n.toFixed(3)).toLocaleString('ar-EG');
 const labelFor = (t,m) => experimentOptions[t]?.find(x=>x[0]===m)?.[1] || m;
-export function initialState(type) { return {mode:experimentOptions[type]?.[0]?.[0] || '', n:type==='organic-cycloalkane'?3:5, amount:0.2, alkali:0.6, stage:1, position:2, condition:'correct', active:false, progress:0}; }
+export function initialState(type) { return {mode:experimentOptions[type]?.[0]?.[0] || '', n:type==='organic-cycloalkane'?3:5, amount:0.2, waterRatio:2, alkali:0.6, stage:1, position:2, condition:'correct', active:false, progress:0, motionTime:0, cooling:true}; }
+const mixHex=(a,b,p)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)+(parseInt(b.slice(i,i+2),16)-parseInt(a.slice(i,i+2),16))*p).toString(16).padStart(2,'0')).join('');
+export function distillationFrameFromState(state={}) {
+ const progress=state.active?Math.max(0,Math.min(1,Number.isFinite(state.progress)?state.progress:0)):0;
+ const heated=Boolean(state.active&&progress>.025),cooling=state.cooling!==false;
+ // Oxidation completes before the aldehyde vapor traverses the delivery tube;
+ // collection starts only after that vapor has reached the cooled condenser.
+ const converted=heated?Math.max(0,Math.min(1,(progress-.025)/.275)):0;
+ const vapor=heated?Math.max(0,Math.min(1,(progress-.30)/.32)):0;
+ const collection=cooling?Math.max(0,Math.min(1,(progress-.62)/.38)):0;
+ const permanganate=state.condition==='permanganate';
+ const start=permanganate?'#784aa0':'#c48035',finish=permanganate?'#b0c7cc':'#578764';
+ return{progress,heated,cooling,converted,vapor,collection,aldehydeFormed:converted>=1,condition:permanganate?'permanganate':'dichromate',color:mixHex(start,finish,converted),time:Number.isFinite(state.motionTime)?Math.max(0,state.motionTime):0};
+}
+// Conversion is finite. Apparatus motion has its own clock, so pausing and
+// resuming never replaces the final products with reactants.
+export function advanceExperimentFrame(state, elapsedMs) {
+ const dt=Math.max(0,Math.min(120,Number.isFinite(elapsedMs)?elapsedMs:0));
+ if(!state.active)return {...state};
+ return {...state,progress:Math.min(1,Math.max(0,state.progress)+dt/14000),motionTime:(state.motionTime||0)+dt/1000};
+}
+function elementEvidence(mode,progress) {
+ return {
+  copper:progress>.25,
+  sulfateBlue:mode==='wet'||progress>.38,
+  limewaterCloudy:progress>.65,
+ };
+}
 export function experimentReadings(type,s) {
- const empty = ['organic-methane','organic-ethyne','organic-alcohol-preparation','organic-alcohol-hydroxyl','organic-acid-reactions','organic-esterification','organic-saponification'].includes(type) && s.amount === 0;
- const p=s.active&&!empty?s.progress:0, done=p>=.99, observed=p>.35;
- const r={'المسار':labelFor(type,s.mode),'حالة الجهاز':!s.active?'قبل الفعل':done?'اكتملت دورة الشرح الرمزية':'تحول رمزي جارٍ؛ يمكن الإيقاف والخطوة'};
+ const empty = ['organic-methane','organic-ethyne','organic-alcohol-preparation','organic-alcohol-hydroxyl','organic-polyols','organic-acid-reactions','organic-esterification','organic-saponification'].includes(type) && s.amount === 0;
+ const p=s.active&&!empty?s.progress:0, done=p>=.99, observed=p>.35,distillationFrame=type==='organic-oxidation-dehydration'&&s.mode==='distil'?distillationFrameFromState(s):null;
+ const r={'المسار':labelFor(type,s.mode),'حالة الجهاز':empty?'لا مادة بداية للتحول':!s.active?'قبل الفعل':done?'اكتملت خطوات عرض التحول الرمزية':'تحول رمزي جارٍ؛ يمكن الإيقاف والخطوة'};
  const add=o=>Object.assign(r,o);
  if(type==='organic-origin') add({'التركيب': 'C1,H4,N2,O1 في الطرفين','الاتصال':observed?'يوريا H2NCONH2':'سيانات الأمونيوم NH4CNO','الاستنتاج':'الذرات محفوظة؛ لا تشترط قوة حيوية'});
  if(type==='organic-isomers') add({'الصيغة المشتركة':['ethanol','ether'].includes(s.mode)?'C2H6O':'C5H12','المعيار':'إعادة بناء نموذج متشكل؛ ليست تفاعل تحويل تلقائي بين المتشكلات','الهيكل':labelFor(type,s.mode)});
- if(type==='organic-element-test') add({'كاشف الماء':s.mode==='wet'?'أزرق قبل الفعل: ضابط غير صالح':observed?'أبيض → أزرق':'CuSO4 بيضاء لامائية','ماء الجير':observed?'تعكر أبيض: CaCO3':'شفاف قبل مرور CO2','دليل العنصر':s.mode==='wet'?'لا ينسب الماء إلى العينة دون جفاف':'H من الماء؛ C من CO2'});
+ if(type==='organic-element-test') {
+  const evidence=elementEvidence(s.mode,p);
+  add({
+   'كاشف الماء':s.mode==='wet'?'أزرق قبل الفعل: ضابط غير صالح':evidence.sulfateBlue?'أبيض → أزرق':'CuSO4 بيضاء لامائية',
+   'ماء الجير':evidence.limewaterCloudy?'تعكر أبيض: CaCO3':'شفاف قبل ظهور الراسب',
+   'دليل العنصر':s.mode==='wet'?'لا ينسب الماء إلى العينة دون جفاف؛ دليل الكربون منفصل':'H من الماء؛ C من CO2',
+  });
+ }
  if(type==='organic-alkane-builder') add({'الصيغة':hydrocarbonFormula('alkane',s.n),'عدد C':String(s.n),'الهيدروجين':String(2*s.n+2),'البناء':s.mode==='branched'?'مسار رئيسي وفـرع؛ تحقق من الترقيم':'سلسلة مستمرة؛ كل جار يساهم في تكافؤ C'});
  if(type==='organic-methane') add(s.mode==='prepare'?{'الشرط':'تقطير جاف؛ NaOH/CaO','الناتج النظري':`${number(s.amount)} mol CH4 و Na2CO3`,'الجامع':observed?'الفقاعات تزيح الماء':'مملوء بالماء قبل الغاز'}:{'المعادلة':'CH4 + 2O2 → CO2 + 2H2O','O2 اللازم':`${number(2*s.amount)} mol`,'الدليل':'ماء و CO2 في وفرة الأكسجين'});
  if(type==='organic-substitution') {
@@ -62,7 +113,7 @@ export function experimentReadings(type,s) {
  if(type==='organic-addition') add({'المحصلة':({hydrogen:'C2H6: إيثان',bromine:'CH2BrCH2Br: ثنائي بروموإيثان',hbr:'CH3CHBrCH3: 2-بروموبروبان',water:'C2H5OH: إيثانول',baeyer:'HOCH2CH2OH: جليكول'})[s.mode],'رابطة C–C':observed?'أحادية؛ تستهلك π':'مزدوجة: σ وπ','الشرط':({hydrogen:'Ni أو Pt؛ 150–300°C',bromine:'Br2/CCl4',hbr:'ماركونيكوف: H إلى الأغنى بـ H',water:'حفز حمضي؛ تحلل الوسيط نحو 110°C',baeyer:'KMnO4 في وسط قلوي'})[s.mode],'الدليل':!observed?'قبل إضافة الكاشف':s.mode==='bromine'?'زوال لون البروم':s.mode==='baeyer'?'زوال البنفسجي؛ تكون جليكول':'اتصال ذرتين/مجموعتين بعد فتح π'});
  if(type==='organic-addition-polymer') add({'عدد الوحدات الرمزي':String(s.n),'المونومر':({PE:'CH2=CH2',PP:'CH2=CHCH3',PVC:'CH2=CHCl',PTFE:'CF2=CF2'})[s.mode],'الماء الناتج':'لا ماء؛ بلمرة إضافة','درجة بلمرة PE لمثال 28000':String(polymerDegree(28000,'C2H4'))});
  if(type==='organic-ethyne'&&['combustion','limited'].includes(s.mode)) add({'المعادلة':s.mode==='combustion'?'2C2H2 + 5O2 → 4CO2 + 2H2O':'لا نحسب مزيج الاحتراق غير الكامل من المظهر وحده','الشرط':s.mode==='combustion'?'وفرة O2؛ شعلة أوكسي أستيلين':'أكسجين محدود','الدليل':s.mode==='limited'?'لهب مدخن وترسب سناج كربوني':'احتراق كامل إلى CO2 والماء'});
- if(type==='organic-ethyne'&&!['combustion','limited'].includes(s.mode)) add(s.mode==='prepare'?{'المعادلة':'CaC2 + 2H2O → C2H2 + Ca(OH)2','غاسلة CuSO4 المحمضة':'تنقي PH3 و H2S من شوائب الكربيد','الناتج النظري':`${number(s.amount)} mol C2H2`}:s.mode==='industrial'?{'المعادلة':'2CH4 → C2H2 + 3H2','الشرط':'1500°C ثم تبريد سريع'}:s.mode==='water'?{'المعادلة':'C2H2 + H2O → CH3CHO','الشرط':'HgSO4 و H2SO4؛ 60°C','الوسيط':'كحول فاينيل غير ثابت'}:{'جرعات الإضافة':String(s.stage),'رابطة C–C النهائية':String(3-s.stage),'الناتج':s.mode==='hydrogen'?(s.stage===1?'C2H4':'C2H6'):s.mode==='bromine'?(s.stage===1?'CHBr=CHBr':'CHBr2CHBr2'):(s.stage===1?'CH2=CHBr':'CH3CHBr2'),'المعامل لكل مول إيثاين':`${s.stage} mol من المتفاعل المختار`});
+ if(type==='organic-ethyne'&&!['combustion','limited'].includes(s.mode)) add(s.mode==='prepare'?(()=>{const r=calciumCarbideHydrolysis(s.amount,s.waterRatio??2);return{'المعادلة':'CaC2 + 2H2O → C2H2 + Ca(OH)2','نسبة الماء':`${number(s.waterRatio??2)} mol H2O لكل mol CaC2`,'المتفاعل المحدد':r.limitingReagent,'الإيثاين النظري':`${number(r.ethyneMoles)} mol C2H2`,'Ca(OH)2 النظري':`${number(r.calciumHydroxideMoles)} mol`,'CaC2 المتبقي':`${number(r.remainingCarbideMoles)} mol${r.remainingCarbideMoles>0?' (فائض)':''}`,'الماء المتبقي':`${number(r.remainingWaterMoles)} mol`,'غاسلة CuSO4 المحمضة':'تنقي PH3 و H2S من شوائب الكربيد'};})():s.mode==='industrial'?{'المعادلة':'2CH4 → C2H2 + 3H2','الشرط':'1500°C ثم تبريد سريع'}:s.mode==='water'?{'المعادلة':'C2H2 + H2O → CH3CHO','الشرط':'HgSO4 و H2SO4؛ 60°C','الوسيط':'كحول فاينيل غير ثابت'}:{'جرعات الإضافة':String(s.stage),'رابطة C–C النهائية':String(3-s.stage),'الناتج':s.mode==='hydrogen'?(s.stage===1?'C2H4':'C2H6'):s.mode==='bromine'?(s.stage===1?'CHBr=CHBr':'CHBr2CHBr2'):(s.stage===1?'CH2=CHBr':'CH3CHBr2'),'المعامل لكل مول إيثاين':`${s.stage} mol من المتفاعل المختار`});
  if(type==='organic-cycloalkane') add({'الصيغة':hydrocarbonFormula('cycloalkane',s.n),'عدد π':'0؛ حلقة مشبعة','الزاوية':s.n===3?'60° تخطيطيًا':s.n===4?'90° تخطيطيًا':'لا نستخدم زاوية المضلع كزاوية مجسمة حقيقية','المقارنة':'109.5° للكربون المشبع؛ النموذج يرسم الاتصال'});
  if(type==='organic-benzene-preparation') add({'الشروط':({hexane:'Pt وتسخين',ethyne:'أنبوبة Ni محمرة',phenol:'Zn ساخن',benzoate:'تقطير جاف مع NaOH/CaO',tar:'تقطير تجزيئي: 80–82°C'})[s.mode],'البنزين':'C6H6؛ ستة إلكترونات π غير متمركزة','الناتج الآخر':({hexane:'4H2 لكل مول هكسان',ethyne:'3C2H2 → C6H6',phenol:'ZnO',benzoate:'Na2CO3',tar:'فصل فيزيائي، ليس تحولًا كيميائيًا'})[s.mode]});
  if(type==='organic-aromatic-positions') add({'الموضع المختار':String(s.position),'العلاقة':s.position===2||s.position===6?'أرثو':s.position===3||s.position===5?'ميتا':'بارا','المواضع المفضلة':directorPositions(s.mode).join(', '),'تقييم الاختيار':directorPositions(s.mode).includes(s.position)?'يوافق التوجيه المقرر':'لا يوافق التوجيه المقرر لهذا البديل'});
@@ -70,9 +121,9 @@ export function experimentReadings(type,s) {
  if(type==='organic-functional-groups') add({'الوظيفة':({primary:'OH كحولية؛ أولي',secondary:'OH كحولية؛ ثانوي',tertiary:'OH كحولية؛ ثالثي',phenol:'OH مباشرة على الحلقة',ether:'C–O–C',aldehyde:'CHO طرفية',ketone:'C=O وسطية',acid:'COOH',ester:'COOR',amine:'NH2',pentan1:'OH على C1؛ أولي',pentan2:'OH على C2؛ ثانوي',pentan3:'OH على C3؛ ثانوي',sorbitol:'6OH؛ عديد الهيدروكسيل'})[s.mode],'المهمة':'تتبع الذرات الملونة لا الاسم وحده','تكافؤ C':'مجموع رتب الروابط = 4'});
  if(type==='organic-alcohol-preparation') add(s.mode==='ferment'?{'المعادلة':'C6H12O6 → 2C2H5OH + 2CO2','الإيثانول النظري':`${number(fermentation(s.amount).ethanol)} mol`,'الغاز':'CO2؛ حركة فقاعاته رمزية'}:s.mode==='hydrate'?{'المسار':'C2H4 + H2O → C2H5OH','الشرط':'حفز H2SO4 أو H3PO4','الناتج':'كحول أولي'}:{'المسار':'C2H5Cl + KOH → C2H5OH + KCl','الشرط':'KOH مائي ساخن','التغير':'OH تحل محل Cl'});
  if(type==='organic-alcohol-hydroxyl') add(s.mode==='sodium'?{'الناتج':'C2H5ONa + H2 وفق المعادلة المتزنة','H2 النظري':`${number(sodiumHydrogen(s.amount))} mol`,'الموقع':'H في OH فقط'}:s.mode==='alkoxide'?{'الناتج':'C2H5OH + NaOH','الفعل':'قطرات ماء على إيثوكسيد','الغاز':'لا يكتب H2 في التحلل المائي'}:s.mode==='chloride'?{'الناتج':'C2H5Cl + H2O','الشرط':'HCl و ZnCl2 لامائي','الموقع':'استبدال OH كاملة'}:{'التتبع':'O الكحول يبقى في رابطة الإستر','الماء':'H من الكحول و OH من الحمض في التتبع المقرر','المحصلة':'أسيتات الإيثيل وماء'});
- if(type==='organic-oxidation-dehydration') add(['ether','ethene'].includes(s.mode)?{'الشرط':s.mode==='ether'?'140°C؛ حمض مركز':'180°C؛ حمض مركز','الناتج':dehydrationProduct(s.mode==='ether'?140:180).label,'الكحول:الماء':s.mode==='ether'?'2:1':'1:1'}:{'الناتج':oxidationProduct(s.mode==='secondary'?'secondary':s.mode==='tertiary'?'tertiary':'primary',s.mode==='reflux'?2:1),'المؤكسد':s.condition==='correct'?'ثنائي كرومات محمضة':'برمنجنات محمضة','الجهاز':s.mode==='distil'?'التقطير يخرج الألدهيد من الدورق':'الارتجاع يعيد البخار إلى الدورق','الملاحظة':s.mode==='tertiary'?'يبقى لون المؤكسد تحت الشروط المدروسة':observed?(s.condition==='correct'?'برتقالي → أخضر':'يزول البنفسجي'):(s.condition==='correct'?'برتقالي قبل التفاعل':'بنفسجي قبل التفاعل')});
+ if(type==='organic-oxidation-dehydration') add(['ether','ethene'].includes(s.mode)?{'الشرط':s.mode==='ether'?'140°C؛ حمض مركز':'180°C؛ حمض مركز','الناتج':dehydrationProduct(s.mode==='ether'?140:180).label,'الكحول:الماء':s.mode==='ether'?'2:1':'1:1'}:{'الناتج':oxidationProduct(s.mode==='secondary'?'secondary':s.mode==='tertiary'?'tertiary':'primary',s.mode==='reflux'?2:1),'المؤكسد':s.condition==='correct'?'ثنائي كرومات محمضة':'برمنجنات محمضة','الجهاز':s.mode==='distil'?'التقطير يخرج الألدهيد من الدورق':'الارتجاع يعيد البخار بعد تكاثفه في المكثف','الملاحظة':s.mode==='tertiary'?'يبقى لون المؤكسد تحت الشروط المدروسة':observed?(s.condition==='correct'?'برتقالي → أخضر':'يزول البنفسجي'):(s.condition==='correct'?'برتقالي قبل التفاعل':'بنفسجي قبل التفاعل')});
  if(type==='organic-polyols') add({'عدد OH':s.mode==='glycol'?'2':'3','البنية':s.mode==='glycol'?'HOCH2CH2OH':'HOCH2CH(OH)CH2OH','H2 النظري مع Na':`${number(sodiumHydrogen(s.amount,s.mode==='glycol'?2:3))} mol`,'الشبكة':'تجاذب هيدروجيني رمزي؛ لا بيانات لزوجة مختلقة'});
- if(type==='organic-phenol-acidity') add({'مع الإيثانول':s.mode==='sodium'?'ألكوكسيد و H2':s.mode==='base'?'لا تعادل في الشروط المدروسة':'استبدال OH مع ZnCl2 اللامائي','مع الفينول':s.mode==='sodium'?'فينوكسيد و H2':s.mode==='base'?'فينوكسيد وماء':'لا استبدال OH في الشروط المدروسة','المقارنة':'Na مشترك؛ NaOH يميز الحمضية'});
+ if(type==='organic-phenol-acidity') add(s.mode==='prepare'?{'المتفاعلان':'كلوروبنزين و NaOH مائي','شرط الكتاب':'300°C وضغط 300 atm','المحصلة':'C6H5Cl + NaOH → C6H5OH + NaCl','الملاحظة':observed?'تبدلت مجموعة Cl المرتبطة بالحلقة إلى OH':'قبل عرض التحول'}:{'مع الإيثانول':s.mode==='sodium'?'ألكوكسيد و H2':s.mode==='base'?'لا تعادل في الشروط المدروسة':'استبدال OH مع ZnCl2 اللامائي','مع الفينول':s.mode==='sodium'?'فينوكسيد و H2':s.mode==='base'?'فينوكسيد وماء':'لا استبدال OH في الشروط المدروسة','المقارنة':'Na مشترك؛ NaOH يميز الحمضية'});
  if(type==='organic-phenol-detection') add(s.mode==='bakelite'?{'النوع':'تكاثف مشترك شبكي','البداية':'فينول وفورمالدهيد','الجزيء الصغير':'H2O؛ الباكليت بني قاتم'}:{'الكاشف':s.mode==='ferric'?'FeCl3 مائي':'ماء البروم','الملاحظة':!observed?'قبل إضافة الكاشف':s.mode==='ferric'?'لون بنفسجي':'راسب أبيض: 2,4,6-ثلاثي بروموفينول','نوع الدليل':s.mode==='ferric'?'كشف نوعي':'إحلال أرثو وبارا'});
  if(type==='organic-acid-structure') add({'عدد COOH':['oxalic','phthalic'].includes(s.mode)?'2':'1','التصنيف':['benzoic','phthalic'].includes(s.mode)?'أروماتي':'أليفاتي','تذكير بالعد':'C في COOH تدخل عدد ذرات الكربون'});
  if(type==='organic-acid-reactions') add(['bicarbonate','magnesium','hydroxide'].includes(s.mode)?{'الغاز':acidGas(s.amount,s.mode).gas,'كمية الغاز النظرية':`${number(acidGas(s.amount,s.mode).moles)} mol`,'ماء الجير':observed&&s.mode==='bicarbonate'?'يتعكر؛ CaCO3':'لا تعكر ناتج من CO2 في هذا المسار'}:s.mode==='oxidation'?{'المسار':'إيثانول → أستيك','الشرط':'بكتيريا الخل وأكسجين الهواء','الدليل':'الحركة تشرح تلامس الغاز؛ لا تقيس سرعة الأكسدة'}:{'المسار':'CH3COOH + 2H2 → C2H5OH + H2O','الشرط':'CuCrO4؛ 200°C','الدليل':'تتحول COOH إلى CH2OH وينفصل ماء'});
@@ -81,6 +132,19 @@ export function experimentReadings(type,s) {
  if(type==='organic-ester-hydrolysis') add({'الناتجان':s.mode==='acid'?'CH3COOH + C2H5OH':s.mode==='base'?'CH3COONa + C2H5OH':'CH3CONH2 + C2H5OH','الموقع':'وصلة C(=O)–O؛ يبقى الهيكل الكربوني','الوسط':s.mode==='acid'?'حمضي مائي حفزي':s.mode==='base'?'NaOH مائي ساخن':'NH3؛ يتحول الشق الحمضي إلى أميد'});
  if(type==='organic-saponification') {const st=saponification(s.amount,s.alkali);add({'النسبة':'دهن:قلوي:صابون:جليسرول = 1:3:3:1','نواتج الحد النظري':s.mode==='water'?`${number(s.amount)} mol جليسرول و${number(3*s.amount)} mol أحماض`:`${number(st.soap)} mol صابون؛ ${number(st.glycerol)} mol جليسرول`,'الدهن الباقي':s.mode==='water'?'يتوقف على شروط التحلل الفعلية':`${number(st.remainingFat)} mol`,'النوع':s.mode==='water'?'تحلل مائي؛ لا نسمي الأحماض الحرة صابونًا':s.mode==='sodium'?'أملاح الصوديوم':'أملاح البوتاسيوم'});}
  if(type==='organic-dacron-salicylate') add(s.mode==='dacron'?{'المونومران':'تيرفثاليك + إيثيلين جليكول','الوصلات':'إسترية؛ خروج H2O','النمو':'سلسلة خطية؛ عد الماء الدقيق يحتاج تعريف الأطراف'}:s.mode==='methyl'?{'الموضع المستر':'COOH','الناتج':'ساليسيلات الميثيل','الباقي الحر':'OH فينولية'}:s.mode==='aspirin'?{'الموضع المستر':'OH الفينولية','الناتج':'أسبرين؛ إستر الأسيتيل','الباقي الحر':'COOH'}:{'التحلل':'أسبرين + H2O → سلسليك + أستيك','التغير':'عودة OH الفينولية','الاستعمال':'تعرف بنيوي، لا توصية دوائية'});
+ if(refluxAvailable(type,s.mode)) {
+  const {heating,boiling,cooling,condensing}=refluxFrame(type,s);
+  add({
+   'ماء التبريد': cooling?'يدخل من أسفل الغلاف ويخرج من أعلاه':'جريان الماء متوقف',
+   'داخل المكثف': condensing?'يتكاثف البخار وتعود القطرات إلى الدورق'
+    : boiling&&!cooling?'يصعد البخار دون ظهور قطرات راجعة في العرض'
+    : heating?'تسخين المزيج في الحمام المائي':'لا تسخين للمزيج',
+  });
+ }
+ if(distillationFrame)add({
+  'ماء التبريد':distillationFrame.cooling?'يدخل من أسفل الغلاف ويخرج من أعلاه':'جريان الماء متوقف',
+  'داخل المكثف':!distillationFrame.heated?'لا تسخين للمزيج':distillationFrame.converted<1?'يتسخن المزيج وتتغير رابطة الإيثانول؛ لم يبدأ خروج الإيثانال بعد':distillationFrame.vapor<1?'تكوّن الإيثانال أولًا؛ ينتقل بخاره عبر الأنبوبة نحو المكثف':!distillationFrame.cooling?'يمر بخار الإيثانال؛ لا تتجمع قطرات دون ماء التبريد':distillationFrame.collection<1?'يتكاثف الإيثانال ويصل تدريجيًا إلى وعاء الاستقبال':'اكتمل العرض الرمزي وجُمع الناتج في وعاء الاستقبال',
+ });
  if(empty) add({'حد الكمية':'صفر من مادة البداية؛ لا نُظهر تكوّن نواتج'});
  return r;
 }
@@ -88,17 +152,22 @@ export function experimentReadings(type,s) {
 const T=(x,y,text,size=17,attr='')=>{const pureFormula=/[A-Z]/.test(String(text))&&!/[\u0621-\u064a]/.test(String(text));if(pureFormula)attr=attr.replace(/direction="[^"]*"/g,'')+' direction="ltr" unicode-bidi="isolate"';return `<text x="${x}" y="${y}" text-anchor="middle" fill="currentColor" font-size="${size}" ${attr}>${h(plainChem(text))}</text>`;};
 const line=(x1,y1,x2,y2,attr='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" ${/stroke-width=/.test(attr) ? '' : 'stroke-width="3"'} ${attr}/>`;
 const circle=(x,y,r,fill,attr='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${attr}/>`;
-const atom=(x,y,label='C',fill='#674d8c',r=19)=>circle(x,y,r,fill,'stroke="#f6f1ff" stroke-width="1.5"')+T(x,y+6,label,16,'style="fill:white;font-family:Arial,sans-serif" direction="ltr"');
+const atom=(x,y,label='C',fill='#674d8c',r=19)=>`<g class="c5-model-atom">${circle(x+1,y+3,r,'#162739','opacity=".16"')}${circle(x,y,r,fill,'stroke="#3c4351" stroke-opacity=".25" stroke-width="1"')}${circle(x,y,r,'url(#c5-sphere)')}${T(x,y+5,label,Math.min(16,r*.82,r*2.8/Math.max(1,String(label).length)),'style="fill:white;font-family:Arial,sans-serif" direction="ltr"')}</g>`;
 const box=(x,y,w,ht,fill,attr='')=>`<rect x="${x}" y="${y}" width="${w}" height="${ht}" rx="12" fill="${fill}" ${attr}/>`;
 const lerp=(a,b,p)=>a+(b-a)*p;
+let motionFrame={clock:0,active:false,progress:0};
+const motionPhase=(fallback=0)=>motionFrame.clock>0?motionFrame.clock*.36:fallback;
 function bond(a,b,order=1,color='currentColor') {
  const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1,nx=-dy/len*5,ny=dx/len*5;
- return Array.from({length:order},(_,i)=>{const k=i-(order-1)/2;return line(a[0]+nx*k,a[1]+ny*k,b[0]+nx*k,b[1]+ny*k,`style="stroke:${color}"`);}).join('');
+ return Array.from({length:order},(_,i)=>{const k=i-(order-1)/2,x1=a[0]+nx*k,y1=a[1]+ny*k,x2=b[0]+nx*k,y2=b[1]+ny*k;return line(x1,y1,x2,y2,`stroke-width="7" stroke-linecap="round" style="stroke:${color}" opacity=".78"`)+line(x1,y1-1,x2,y2-1,'stroke-width="1.8" stroke-linecap="round" style="stroke:#fff" opacity=".55"');}).join('');
 }
 function graph(points,edges,labels=[],colors=[]) {
- return edges.map(([a,b,o=1])=>bond(points[a],points[b],o)).join('')+points.map(([x,y],i)=>atom(x,y,labels[i]||'C',colors[i]||'#674d8c')).join('');
+ const cx=points.length?points.reduce((sum,p)=>sum+p[0],0)/points.length:360,cy=points.length?points.reduce((sum,p)=>sum+p[1],0)/points.length:195;
+ const angle=motionFrame.active?Math.sin(motionFrame.clock*.7)*1.8:0;
+ return `<g data-c5-live-model transform="rotate(${angle} ${cx} ${cy})">${edges.map(([a,b,o=1])=>bond(points[a],points[b],o)).join('')+points.map(([x,y],i)=>atom(x,y,labels[i]||'C',colors[i]||'#674d8c')).join('')}</g>`;
 }
-function ring(cx,cy,r=75,{aromatic=true,attachments={},numbered=false,highlight=[],sat=false}={}) {
+function liveModel(body,cx=360,cy=195){const angle=motionFrame.active?Math.sin(motionFrame.clock*.6)*1.8:0;return `<g class="c5-coherent-model" transform="rotate(${angle} ${cx} ${cy})">${body}</g>`;}
+function ring(cx,cy,r=75,{aromatic=true,attachments={},numbered=false,highlight=[],sat=false,fixed=false}={}) {
  const pts=Array.from({length:6},(_,i)=>[cx+Math.sin(i*Math.PI/3)*r,cy-Math.cos(i*Math.PI/3)*r]);
  let out=pts.map((a,i)=>bond(a,pts[(i+1)%6])).join('');
  let nodes='',labels='';
@@ -114,12 +183,13 @@ function ring(cx,cy,r=75,{aromatic=true,attachments={},numbered=false,highlight=
   if(numbered)labels+=T(cx+(x-cx)*.72,cy+(y-cy)*.72+5,i+1,14);
   if(sat&&!group){const tx=cx+(x-cx)*1.45,ty=cy+(y-cy)*1.45;attach(x,y,tx,ty,'H2',16,5);}
  });
- return out+nodes+labels;
+ const angle=motionFrame.active&&!fixed?Math.sin(motionFrame.clock*.48)*1.6:0;
+ return `<g class="c5-ring-model" transform="rotate(${angle} ${cx} ${cy})">${out+nodes+labels}</g>`;
 }
 const moleculePanel=(label,body)=>box(30,54,660,256,'var(--c5-panel)')+T(360,35,label,19)+body;
-function bubbles(x,y,w,ht,p,color='#e8f5ff',count=8) {
- if(!p||p>=1)return '';
- return Array.from({length:count},(_,i)=>{const q=(p*3+i/count)%1;return circle(x+((i*31)%w),y-ht*q,3+i%3,color,'stroke="#6f9eb0" stroke-width="1"');}).join('');
+function bubbles(x,y,w,ht,p,color='#e8f5ff',count=8,continuous=false) {
+ if(!p||p>=1&&!continuous)return '';
+ return Array.from({length:count},(_,i)=>{const q=(motionPhase(p*3)+i/count)%1,xx=x+((i*31)%w)+Math.sin(q*9+i)*2.1,r=(2+i%3)*(1+.22*q);return circle(xx,y-ht*q,r,color,`class="c5-live-bubble" fill-opacity=".12" stroke="#6f9eb0" stroke-width="1" opacity="${Math.sin(q*Math.PI)}"`)+circle(xx-r*.28,y-ht*q-r*.35,r*.23,'#fff',`opacity="${.8*Math.sin(q*Math.PI)}"`);}).join('');
 }
 function granules(x,y,w,ht,color,count=38) {
  return Array.from({length:count},(_,i)=>{const xx=x+(i*17)%w,yy=y+(i*13)%ht,r=2+i%3;return `<path d="M${xx-r},${yy} l${r},-${r} l${r+1},${r} l-${r},${r+1} Z" fill="${color}" stroke="#7f91a0" stroke-opacity=".35" stroke-width=".6"/>`;}).join('');
@@ -129,31 +199,58 @@ function tube(x,y,color='#d6e5eb',amount=.65,precipitate=0) {
  let out=`<ellipse cx="${x+27}" cy="${y+157}" rx="31" ry="5" fill="#243142" opacity=".09"/><path d="M${x},${y} v118 q0,32 27,32 q27,0 27,-32 v-118" fill="url(#c5-glass)" stroke="#8296a6" stroke-width="2.5"/>`;
  if(amount>0)out+=`<path d="M${x+4},${top} H${x+50} V${y+118} Q${x+50},${y+145} ${x+27},${y+145} Q${x+4},${y+145} ${x+4},${y+118} Z" fill="${color}" fill-opacity=".68"/><ellipse cx="${x+27}" cy="${top}" rx="23" ry="3.5" fill="${color}" fill-opacity=".6"/>`;
  if(precipitate)out+=granules(x+9,y+130-18*precipitate,35,16*precipitate+5,'#f8f8f5',Math.round(20+20*precipitate));
- out+=`<path d="M${x+10},${y+11} V${y+112} Q${x+10},${y+133} ${x+20},${y+137}" stroke="white" stroke-opacity=".65" stroke-width="4" fill="none"/><path d="M${x+47},${y+12} V${y+111}" stroke="#b8cad6" stroke-opacity=".65" stroke-width="1.5" fill="none"/><ellipse cx="${x+27}" cy="${y}" rx="28" ry="4" fill="url(#c5-glass)" stroke="#8296a6" stroke-width="2"/>`;
+ out+=`<path d="M${x+10},${y+11} V${y+112} Q${x+10},${y+133} ${x+20},${y+137}" stroke="white" stroke-opacity=".65" stroke-width="4" fill="none"/><path d="M${x+47},${y+12} V${y+111}" stroke="#b8cad6" stroke-opacity=".65" stroke-width="1.5" fill="none"/><ellipse cx="${x+27}" cy="${y}" rx="28" ry="4" fill="url(#c5-glass)" stroke="#8296a6" stroke-width="2"/><ellipse cx="${x+27}" cy="${y}" rx="22" ry="2" fill="#263d4f" opacity=".17"/><path d="M${x+7},${y+144}q19,13 39,0" fill="none" stroke="#e7f6fb" stroke-opacity=".8" stroke-width="2"/>`;
  return out;
 }
 
-function drop(x,y,p,color='#78b6d0') {
- const yy=y+(p*5%1)*65;return `<path d="M${x},${yy} q-12,18 0,20 q12,-2 0,-20" fill="${color}"/>`;
+function drop(x,y,p,color='#78b6d0',continuous=false,travel=65) {
+ if(!p||p>=1&&!continuous)return '';
+ const q=(motionPhase(p*5)*1.5)%1,yy=y+q*q*travel,r=4.2;return `<path class="c5-live-drop" d="M${x},${yy-r*1.4} C${x-r*.4},${yy-r*.4} ${x-r*1.5},${yy+r} ${x},${yy+r*1.4} C${x+r*1.5},${yy+r} ${x+r*.4},${yy-r*.4} ${x},${yy-r*1.4}Z" fill="${color}" stroke="#6593a7" stroke-width=".6"/><ellipse cx="${x-1.2}" cy="${yy+1}" rx="1.1" ry="2" fill="#fff" opacity=".7"/>`;
 }
 function heat(x,y,on,p) {
- return box(x-38,y+17,76,13,'#79828d')+(on?`<path d="M${x-18},${y+15} Q${x-30},${y-4} ${x-3},${y-37-(p*5%1)*7} Q${x+4},${y-14} ${x+12},${y-22} Q${x+32},${y+12} ${x-18},${y+15}" fill="#e5a03c"/>`:T(x,y,'تسخين متوقف',13));
+ const wave=Math.sin(motionPhase(p*5)*17),bend=Math.cos(motionPhase(p*5)*11)*2;
+ let out=`<ellipse cx="${x}" cy="${y+29}" rx="43" ry="7" fill="#12202c" opacity=".12"/><path d="M${x-32},${y+17}h64l9,10q-38,8-82,0Z" fill="url(#c5-metal)" stroke="#596875" stroke-width="1.5"/><rect x="${x-9}" y="${y+4}" width="18" height="16" rx="2" fill="url(#c5-metal)"/><ellipse cx="${x}" cy="${y+5}" rx="10" ry="3" fill="#354b5e"/>`;
+ if(on)out+=`<g class="c5-burner-flame"><path d="M${x-13},${y+4} Q${x-24},${y-15} ${x+bend},${y-48-wave*4} Q${x+17},${y-15} ${x+13},${y+4}Z" fill="url(#c5-flame)"/><path d="M${x-6},${y+3} Q${x-5},${y-12} ${x-bend},${y-28-wave*2} Q${x+9},${y-9} ${x+6},${y+3}Z" fill="#c7f4ff" opacity=".86"/><path d="M${x-18},${y-49}q${bend+7},-12 0,-27 M${x+18},${y-47}q${bend-7},-13 0,-30" fill="none" stroke="#b0cbd7" stroke-width="1" opacity=".25"/></g>`;
+ else out+=T(x,y-9,'تسخين متوقف',13);return out;
 }
-const support=(x,y,w=140)=>line(x,y,x,y+150)+line(x-25,y+150,x+50,y+150)+line(x,y+30,x+w,y+30);
+const support=(x,y,w=140)=>`<path d="M${x-27},${y+148}h78l13,10h-105Z" fill="#465767" stroke="#263e50" stroke-width="1.2"/><rect x="${x-3}" y="${y-4}" width="7" height="154" rx="3" fill="url(#c5-metal)"/><rect x="${x-9}" y="${y+22}" width="20" height="16" rx="3" fill="#5d6f80"/><circle cx="${x-2}" cy="${y+30}" r="3" fill="#b1bdc5"/><path d="M${x+10},${y+30}h${w-10}" stroke="url(#c5-metal)" stroke-width="5"/>`;
+// Glass bore and highlights follow the same continuous route. The circulating
+// coolant is apparatus motion; reaction material stops when the charge is spent.
+const glassPipe=d=>`<path d="${d}" fill="none" stroke="#7892a3" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#d5ebf3" stroke-opacity=".85" stroke-width="5.8" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="white" stroke-opacity=".65" stroke-width="1.3" stroke-linejoin="round"/>`;
+const stopper=(x,y,w=38)=>`<path d="M${x-w/2},${y}h${w}l-4,16h-${w-8}Z" fill="#8b7466" stroke="#63564e" stroke-width="1.3"/><path d="M${x-w/2+5},${y+4}h${w-10}" stroke="#c6ae99" stroke-width="2"/>`;
+function coolingJacket(x,y,height,p){
+ let out=box(x,y,52,height,'#8ebed5','fill-opacity=".28" stroke="#7496aa" stroke-width="2"')+glassPipe(`M${x+19},${y}V${y+height} M${x+33},${y}V${y+height}`)+glassPipe(`M${x},${y+height-18}h-27 M${x+52},${y+18}h27`);
+ if(motionFrame.active)out+=stream([[x-27,y+height-18],[x+8,y+height-18],[x+8,y+15],[x+44,y+15],[x+79,y+18]],p||.001,'#4d9fcd',7,true);
+ return out;
+}
 function flask(x,y,fill='#d6e5eb',level=.55) {
  const height=Math.max(0,Math.min(1,level))*74,top=y+58-height,w=Math.sqrt(Math.max(0,60*60-(top-y)*(top-y)));
  let out=`<ellipse cx="${x}" cy="${y+68}" rx="64" ry="7" fill="#243142" opacity=".09"/><path d="M${x-17},${y-82} v42 c-73,43 -60,102 17,102 c77,0 90,-59 17,-102 v-42" fill="url(#c5-glass)" stroke="#8296a6" stroke-width="2.6"/>`;
  if(height>0)out+=`<path d="M${x-w},${top} Q${x},${top-6} ${x+w},${top} Q${x+62},${y+60} ${x},${y+60} Q${x-62},${y+60} ${x-w},${top}" fill="${fill}" fill-opacity=".72"/><ellipse cx="${x}" cy="${top}" rx="${w}" ry="5" fill="${fill}" fill-opacity=".55"/>`;
- return out+`<path d="M${x-10},${y-70} v30 M${x-41},${y-3} Q${x-64},${y+28} ${x-36},${y+44}" stroke="white" stroke-width="5" stroke-opacity=".65" fill="none"/><ellipse cx="${x}" cy="${y-82}" rx="18" ry="3.8" fill="url(#c5-glass)" stroke="#8296a6" stroke-width="2"/>`;
+ return out+`<path d="M${x-10},${y-70} v30 M${x-41},${y-3} Q${x-64},${y+28} ${x-36},${y+44}" stroke="white" stroke-width="5" stroke-opacity=".65" fill="none"/><path d="M${x+45},${y+8}q17,28-2,41" stroke="#6f9cb0" stroke-opacity=".37" stroke-width="2" fill="none"/><ellipse cx="${x}" cy="${y-82}" rx="18" ry="3.8" fill="url(#c5-glass)" stroke="#8296a6" stroke-width="2"/><ellipse cx="${x}" cy="${y-82}" rx="13.5" ry="1.5" fill="#314e61" opacity=".2"/><path d="M${x-22},${y+53}q20,5 40,0" fill="none" stroke="white" stroke-width="1.6" opacity=".6"/>`;
 }
 
 const arrow=(x,y,label='')=>line(x,y,x+74,y,'marker-end="url(#c5-arrow)"')+(label?T(x+37,y-14,label,14):'');
 function titleStrip(text){return box(32,361,656,25,'var(--c5-panel)')+T(360,379,text,14.5);}
 
-function stream(points,p,color='#82afc4',count=7) {
- if(!p||p>=1)return '';
+function stream(points,p,color='#82afc4',count=7,continuous=false) {
+ if(!p||p>=1&&!continuous)return '';
  const lengths=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1]));const total=lengths.reduce((a,b)=>a+b,0);
- return Array.from({length:count},(_,i)=>{let dist=((p*2+i/count)%1)*total,seg=0;while(seg<lengths.length-1&&dist>lengths[seg])dist-=lengths[seg++];const f=dist/lengths[seg],a=points[seg],b=points[seg+1];return circle(lerp(a[0],b[0],f),lerp(a[1],b[1],f),4,color);}).join('');
+ return Array.from({length:count},(_,i)=>{let dist=((motionPhase(p*2)+i/count)%1)*total,seg=0;while(seg<lengths.length-1&&dist>lengths[seg])dist-=lengths[seg++];const f=dist/lengths[seg],a=points[seg],b=points[seg+1];return circle(lerp(a[0],b[0],f),lerp(a[1],b[1],f),3,color,'class="c5-live-stream" stroke="#fff" stroke-opacity=".45" stroke-width=".6"');}).join('');
+}
+function routePoint(points,fraction){
+ const lengths=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1])),total=lengths.reduce((a,b)=>a+b,0);let distance=Math.max(0,Math.min(1,fraction))*total,index=0;
+ while(index<lengths.length-1&&distance>lengths[index])distance-=lengths[index++];
+ const a=points[index],b=points[index+1],part=lengths[index]?distance/lengths[index]:0;return[lerp(a[0],b[0],part),lerp(a[1],b[1],part)];
+}
+function partialRoute(points,fraction){
+ const limit=Math.max(0,Math.min(1,fraction));if(!limit)return'';const lengths=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1])),total=lengths.reduce((a,b)=>a+b,0);let left=limit*total,path='M'+points[0][0]+','+points[0][1];
+ for(let i=0;i<lengths.length&&left>0;i++){if(left>=lengths[i]){path+=' L'+points[i+1][0]+','+points[i+1][1];left-=lengths[i];}else{const f=left/lengths[i];path+=' L'+lerp(points[i][0],points[i+1][0],f)+','+lerp(points[i][1],points[i+1][1],f);left=0;}}
+ return path;
+}
+function vaporRouteSVG(points,fraction,color='#e0c19e'){
+ if(fraction<=0)return'';const path=partialRoute(points,fraction),dots=Array.from({length:8},(_,i)=>{const q=((motionPhase(.15)*.08+i/8)%1)*fraction,[x,y]=routePoint(points,q);return circle(x,y,2.7,color,'class="c5-vapor-particle" stroke="#fff" stroke-opacity=".5" stroke-width=".7"');}).join('');
+ return '<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="4" stroke-dasharray="5 9" stroke-linecap="round" opacity=".82"/>'+dots;
 }
 function chain(points,{labels=[],cut=-1,color='#674d8c'}={}) {return points.slice(1).map((b,i)=>i===cut?'':bond(points[i],b)).join('')+points.map(([x,y],i)=>atom(x,y,labels[i]||'C',color,15)).join('');}
 function originScene(s,p) {
@@ -176,43 +273,80 @@ function alkaneScene(s,p) {
  return moleculePanel('ابنِ الهيكل، ثم اجمع H لاستكمال تكافؤ كل C',graph(pts,edges,degrees.map(d=>d===1?'CH3':d===2?'CH2':'CH'))+pts.map(([x,y],i)=>T(x,y+42,branch&&i===n-1?'فرع':i+1,15)).join(''))+titleStrip(`${hydrocarbonFormula('alkane',n)}  — مجموع C = ${n} ؛ H = ${2*n+2}`);
 }
 function elementScene(s,p) {
- const blue=s.mode==='wet'||p>.38;
- let out=T(150,40,'عينة + CuO جاف',18)+`<path d="M65,145 L240,190 Q263,198 270,174 L280,143 L100,100" fill="url(#c5-glass)" stroke="#8296a6" stroke-width="2.5"/>`;
- for(let i=0;i<20;i++)out+=circle(130+i%10*10,152+Math.floor(i/10)*9,4,p>.25?'#b77344':'#28262c');
- out+=support(73,176,70)+line(75,232,238,232,'style="stroke:#8997a5"')+heat(165,240,s.active,p)+`<path d="M270,145 H362 V282 M385,240 V150 H520 V238" fill="none" stroke="currentColor" stroke-width="4"/>`;
- out+=tube(342,160,'transparent',0)+box(338,151,62,13,'#81788a')+granules(350,263,38,37,blue?'#559dd4':'#efefeb',62)+T(370,330,'CuSO4 اللامائية',16)+T(370,112,blue?'أزرق':'أبيض',17);
- out+=`<path d="M485,200 v105 h125 v-105" fill="var(--c5-glass)" stroke="currentColor" stroke-width="3"/>`+box(490,235,115,65,p>.65?'#eeefeb':'#bcd8e2','fill-opacity=".7"')+T(550,330,'ماء الجير',17);
- out+=stream([[280,145],[362,145],[362,282],[385,240],[385,150],[520,150],[520,270]],p)+bubbles(525,288,60,45,p);
- if(p>.65)for(let i=0;i<18;i++)out+=circle(499+(i*19)%100,253+(i*11)%42,4,'#fafafa','stroke="#a8afb6" stroke-width=".5"');
- out+=`<path d="M92,130 L235,170" stroke="white" stroke-opacity=".7" stroke-width="5" fill="none"/>`;
+ const evidence=elementEvidence(s.mode,p);
+ const gasIn=[[253,156],[298,156],[323,118],[355,118],[355,265]];
+ const gasOut=[[382,190],[382,113],[554,113],[554,278]];
+ const salt=evidence.sulfateBlue?'#549bd2':'#f9f9f0';
+ const limewater=evidence.limewaterCloudy?'#eeeee2':'#aed3de';
+
+ let out=T(156,58,'عينة مع أكسيد النحاس',18)+support(68,125,62);
+ out+=`<g transform="rotate(10 87 125)">
+  <path d="M251,108H90c-30,0-30,42,0,42h161Z" fill="url(#c5-glass)" stroke="#6c8b9c" stroke-width="2.5"/>
+  <path d="M88,116H241M91,143H244" fill="none" stroke="#f2fcff" stroke-opacity=".65" stroke-width="2.5" stroke-linecap="round"/>
+  ${granules(117,130,92,10,evidence.copper?'#b77449':'#3e3535',41)}
+  <path d="M241,108h14l8,42h-22Z" fill="#a1836e" stroke="#715c53" stroke-width="1.3"/>
+ </g>`;
+ out+=heat(160,239,s.active,p);
+ out+=tube(343,149,'transparent',0)+granules(351,259,36,25,salt,54);
+ out+=`<rect x="340" y="141" width="59" height="15" rx="3" fill="#a1836e" stroke="#715c53" stroke-width="1.4"/>
+  <path d="M346,145h44" stroke="#c7a78c" stroke-width="2"/>`;
+ out+=glassPipe('M253 156H298L323 118H355V265 M382 190V113H554V278');
+ out+=T(369,322,evidence.sulfateBlue?'الكاشف أزرق':'الكاشف أبيض',17)+T(369,344,'كبريتات نحاس لامائية عند الجفاف',13);
+ out+=`<ellipse cx="561" cy="299" rx="77" ry="8" fill="#263748" opacity=".14"/>
+  <path d="M491,188 498,284q3,13 19,15h88q17-2 20-15l7-96" fill="url(#c5-glass)" stroke="#7898a9" stroke-width="2.5"/>
+  <path d="M498,234h127l-4,47q-2,11-16,13h-88q-14-2-16-13Z" fill="${limewater}" fill-opacity="${evidence.limewaterCloudy?.83:.42}"/>
+  <ellipse cx="561.5" cy="234" rx="63.5" ry="5.5" fill="${limewater}" fill-opacity=".73"/>
+  <ellipse cx="561.5" cy="188" rx="71" ry="7" fill="url(#c5-glass)" stroke="#7898a9" stroke-width="2.5"/>
+  <path d="M504,200l5,73q1,9 6,13M619,199l-4,78" fill="none" stroke="white" stroke-width="3" stroke-opacity=".65" stroke-linecap="round"/>`;
+ // The outlet remains visible through the clear solution, above the precipitate.
+ out+=glassPipe('M554 189V278');
+ if(p>.12)out+=stream(gasIn,p)+stream(gasOut,p)+bubbles(555,278,18,44,p);
+ if(evidence.limewaterCloudy) {
+  out+=granules(519,244,92,35,'#fafaf3',36);
+  out+=T(561,325,'ماء الجير عكر',17);
+ } else {
+  out+=T(561,325,'ماء الجير شفاف',17);
+ }
  return out+titleStrip(s.mode==='wet'?'الكاشف أزرق قبل الفعل: لا يصح الاستدلال على H':'الماء يزرق الكاشف، و CO2 يعكر ماء الجير');
 }
 function collector(p,label='غاز',moles=1) {
  const displaced=p*Math.max(0,Math.min(1,moles));
- return box(470,265,215,60,'#8ec4de','fill-opacity=".35"')+`<path d="M548,290 V115 H627 V290" fill="var(--c5-glass)" stroke="currentColor" stroke-width="3"/>`+box(553,120+135*displaced,69,170-135*displaced,'#8ec4de','fill-opacity=".48"')+T(588,95,label,19)+bubbles(565,281,42,130,p)+T(584,350,'إزاحة نسبية رمزية؛ لا تدريج mL',15);
+ const surface=120+135*displaced;
+ return `<ellipse cx="578" cy="328" rx="112" ry="7" fill="#1f3546" opacity=".1"/><path d="M470,263v58q0,6 8,6h199q8,0 8,-6v-58" fill="url(#c5-glass)" stroke="#7892a3" stroke-width="2.5"/><path d="M475,270h205v51H475Z" fill="#8ec4de" fill-opacity=".4"/><ellipse cx="578" cy="270" rx="103" ry="4" fill="#c9e4ef" opacity=".7"/><path d="M548,290 V125q0,-10 10,-10h59q10,0 10,10v165" fill="url(#c5-glass)" stroke="#7e96a7" stroke-width="2.5"/><path d="M553,${surface}h69v170h-69Z" fill="#8ec4de" fill-opacity=".55" clip-path="url(#c5-collector)"/><ellipse cx="587.5" cy="${surface}" rx="34.5" ry="3" fill="#d4edf5" opacity=".85"/><path d="M557,125v155 M620,125v155" stroke="white" stroke-width="3" opacity=".6"/><path d="M541,291h93" stroke="#7d94a3" stroke-width="3"/>`+T(588,95,label,19)+bubbles(565,281,42,Math.max(12,281-surface),p)+T(584,350,'إزاحة نسبية رمزية؛ لا تدريج mL',15);
+}
+export function ethyneFallbackProgress(s,p) {
+ const amount=Number.isFinite(s.amount)?Math.min(1,Math.max(0,s.amount)):0;
+ const waterRatio=Number.isFinite(s.waterRatio)?Math.min(4,Math.max(0,s.waterRatio)):2;
+ const reaction=calciumCarbideHydrolysis(amount,waterRatio);
+ const carbideConsumedFraction=amount>0?reaction.ethyneMoles/amount:0;
+ const progress=Math.min(1,Math.max(0,Number.isFinite(p)?p:0));
+ return {amount,reaction,carbideConsumedFraction,gasProgress:progress*carbideConsumedFraction,
+  visibleGrains:amount>0?Math.ceil(14*(1-progress*carbideConsumedFraction)):0,
+  remainingWaterRatio:Math.max(0,waterRatio-2*progress*carbideConsumedFraction)};
 }
 function gasScene(type,s,p) {
  const ethyne=type==='organic-ethyne',ethene=type==='organic-ethene', valid=type!=='organic-ethene'||s.condition==='correct';p=valid?p:0;
+ const ethyneState=ethyne?ethyneFallbackProgress(s,p):null,flowProgress=ethyne?ethyneState.gasProgress:p;
  let out='';
  if(type==='organic-methane') {
   out+=T(175,45,'تقطير جاف: أسيتات + جير صودي',17)+`<path d="M65,155 L250,205 Q274,211 280,187 L285,165 L90,112" fill="url(#c5-glass)" stroke="#8296a6" stroke-width="2.5"/>`;
   for(let i=0;i<25;i++)out+=circle(128+(i%10)*10,164+Math.floor(i/10)*6,3.5,'#ded6c5');
-  out+=heat(170,259,s.active,p)+`<path d="M280,166 H510 V289 H555" fill="none" stroke="currentColor" stroke-width="4"/>`+stream([[280,166],[510,166],[510,289],[560,289]],p);
+  out+=support(62,175,110)+heat(170,259,s.active,p)+glassPipe('M280,166 H510 V289 H565 V273')+stream([[280,166],[510,166],[510,289],[565,289],[565,273]],p);
  } else {
-  out+=flask(155,210,ethyne&&p>.2?'#e4e5df':'#d4e2e8');
-  if(ethyne){out+=`<path d="M127,42 H183 L165,87 V135 H146 V87 Z" fill="var(--c5-glass)" stroke="currentColor" stroke-width="2.5"/>`+box(132,50,46,23,'#9ecbdc','fill-opacity=".6"')+line(135,102,174,102)+T(155,27,'قمع تنقيط ماء',16)+(s.active?drop(155,118,p):'');for(let i=0;i<14;i++)out+=circle(123+(i*13)%64,242+(i%3)*4,4,'#96958f');out+=T(150,290,'CaC2 → Ca(OH)2',16);}
+  out+=support(66,171,86)+flask(155,210,ethyne&&p>.2?'#e4e5df':'#d4e2e8')+stopper(155,123);
+  if(ethyne){const waterHeight=23*Math.min(1,ethyneState.remainingWaterRatio/4);out+=`<path d="M127,42 H183 L165,87 V135 H146 V87 Z" fill="var(--c5-glass)" stroke="currentColor" stroke-width="2.5"/>`+(waterHeight>0?box(132,73-waterHeight,46,waterHeight,'#9ecbdc','fill-opacity=".6"'):'')+line(135,102,174,102)+T(155,27,'قمع تنقيط ماء',16)+(s.active&&s.waterRatio>0&&p<1?drop(155,118,p):'');for(let i=0;i<ethyneState.visibleGrains;i++)out+=circle(123+(i*13)%64,242+(i%3)*4,4,'#96958f');out+=T(150,290,'CaC2 → Ca(OH)2',16);const excess=ethyneState.amount===0?'لا مادة بداية':ethyneState.reaction.remainingCarbideMoles>0?'فائض CaC2':ethyneState.reaction.remainingWaterMoles>0?'فائض H2O':'نسبة تكافؤ';out+=T(155,315,excess,14);}
   else {out+=heat(155,303,s.active,p)+T(143,44,s.mode==='intermediate'?'وسيط 80°C → 180°C':'إيثانول + H2SO4',17)+line(185,90,185,195)+box(180,93,10,68,'#dfc1a2')+circle(185,200,9,'#ce564c')+T(219,105,s.condition==='correct'?'180°C':'140°C',16);}
-  out+=bubbles(130,247,54,45,p)+`<path d="M172,130 H330 V241 M390,158 H510 V288 H556" fill="none" stroke="currentColor" stroke-width="4"/>`;
-  out+=tube(317,156,ethyne?'#71acd0':'#c6dce2',.65)+T(344,330,ethyne?'CuSO4 / حمض مخفف':'غاسلة NaOH',16)+line(355,156,390,156)+bubbles(327,290,28,63,p)+stream([[172,130],[330,130],[330,241]],p)+stream([[390,158],[510,158],[510,288],[556,288]],p);
+  out+=bubbles(130,247,54,45,flowProgress);
+  out+=tube(317,156,ethyne?'#71acd0':'#c6dce2',.65)+stopper(344,149,60)+glassPipe('M170,130 H330 V260 M356,185 V143 H510 V288 H565 V273')+T(344,330,ethyne?'CuSO4 / حمض مخفف':'غاسلة NaOH',16)+bubbles(327,290,28,63,flowProgress)+stream([[170,130],[330,130],[330,260]],flowProgress)+stream([[356,185],[356,143],[510,143],[510,288],[565,288],[565,273]],flowProgress);
  }
- out+=collector(p,ethyne?'C2H2':ethene?'C2H4':'CH4',s.amount);
+ out+=collector(flowProgress,ethyne?'C2H2':ethene?'C2H4':'CH4',s.amount);
  return out+titleStrip(ethyne?'توليد بالتنقيط ← تنقية شوائب الغاز ← جمع':ethene&&!valid?'140°C يغير المسار إلى إيثر؛ لا نمثل تولد الإيثين':type==='organic-methane'?'التسخين يولد الغاز؛ قلة ذوبانه تتيح إزاحة الماء':'التسخين يولد الإيثين؛ الغاسلة تنقي ولا تصنع الغاز');
 }
 function combustionScene(s,p) {
- let out=box(85,230,125,66,'#7d8790')+T(147,270,'CH4',22)+`<path d="M210,260 H285 V202" fill="none" stroke="currentColor" stroke-width="7"/>`;
- if(s.active)out+=`<path d="M263,204 Q249,167 285,112 Q320,165 304,204" fill="#65a9e8"/><path d="M274,205 Q270,177 286,151 Q303,179 296,205" fill="#c2e8ff"/>`;
- out+=T(285,70,'وفرة O2: احتراق كامل',20)+arrow(340,170,'نواتج')+T(500,130,'CO2 + H2O',24,'direction="ltr"')+stream([[310,170],[460,170],[570,170]],p);
- if(p>.25)out+=drop(530,190,p)+box(470,270,150,24,'#a8cee5','fill-opacity=".5"');
+ let out=box(69,223,101,91,'url(#c5-metal)','stroke="#577080" stroke-width="2"')+`<ellipse cx="119" cy="223" rx="50" ry="10" fill="#c8d3da"/><rect x="109" y="207" width="20" height="12" rx="3" fill="#5a7283"/><path d="M129,211H184Q207,211 207,236H265" fill="none" stroke="#465d6c" stroke-width="7"/>`+T(119,272,'CH4',22)+heat(285,257,s.active,p);
+ out+=T(285,70,'وفرة O2: احتراق كامل',20)+glassPipe('M270,150Q258,134 270,119H318Q330,134 318,150 M294,119V100H550V180')+T(294,180,'قمع جمع النواتج',14)+T(521,78,'CO2 + H2O',23,'direction="ltr"')+stream([[294,145],[294,100],[550,100],[550,180]],p);
+ out+=tube(523,183,'#c8dfe9',.44)+T(550,349,'ماء متكثف',16);
+ if(p>.25)out+=drop(550,194,p,'#9fc7db',false,70);
  return out+titleStrip('CH4 + 2O2 → CO2 + 2H2O ؛ لهب أزرق تمثيلي');
 }
 function substitutionScene(s,p) {
@@ -257,6 +391,7 @@ function additionScene(s,p,alkyne=false) {
   if(actual>i){out+=bond(left,[300,endY])+bond(right,[435,endY]);}
   out+=atom(300,lerp(startY,endY,q),leftLabel,/Br/.test(leftLabel)?'#9c624a':leftLabel==='OH'?'#b85364':'#6c93a5',18)+atom(435,lerp(startY,endY,q),rightLabel,/Br/.test(rightLabel)?'#9c624a':rightLabel==='OH'?'#b85364':'#6c93a5',18);
  }
+ out=liveModel(out);
  if(['bromine','baeyer'].includes(s.mode)) {const col=s.mode==='bromine'?'#a2532a':'#87509c';out+=tube(595,118,'#c7d6e4',.6)+box(599,190,46,67,col,`fill-opacity="${.7*(1-p)}"`)+T(620,92,s.mode==='bromine'?'Br2/CCl4':'KMnO4 قلوي',16);}
  out+=T(360,38,alkyne?'أضف جرعة ثم تتبع رتبة الرابطة':'فتح π ثم اتصال جزأي المتفاعل',20)+titleStrip(hbr?'H إلى الكربون الأغنى بـ H؛ Br إلى الآخر':'تغير رتبة الرابطة يحفظ ذرات الهيكل');
  return out;
@@ -269,14 +404,15 @@ function polymerScene(s,p) {
   if(s.mode==='PP')out+=bond(b,[b[0],b[1]+62])+T(b[0],b[1]+85,'CH3',17);
   if(i<n-1&&p>(i+1)/(n+1)){const next=[75+(i+1)*unitWidth,160+(1-Math.min(1,p*2))*((i+1)%2)*48];out+=bond(b,next,1,'#cb8041');}
  }
- return out+T(360,292,p>.8?'π فُتحت؛ البدائل محفوظة؛ لا يخرج ماء':'مونومرات متجاورة قبل اكتمال الاتصال',20)+titleStrip('العدد رمزي للعرض؛ لا يمثل طول عينة بوليمر حقيقية');
+ return liveModel(out)+T(360,292,p>.8?'π فُتحت؛ البدائل محفوظة؛ لا يخرج ماء':'مونومرات متجاورة قبل اكتمال الاتصال',20)+titleStrip('العدد رمزي للعرض؛ لا يمثل طول عينة بوليمر حقيقية');
 }
 function cycloScene(s,p) {
- const n=s.n,cx=355,cy=185,r=96,pts=Array.from({length:n},(_,i)=>[cx+Math.sin(i*2*Math.PI/n)*r,cy-Math.cos(i*2*Math.PI/n)*r]);
+ const n=s.n,cx=355,cy=185,r=96,rotation=(s.motionTime||0)*.14,tilt=.55;
+ const pts=Array.from({length:n},(_,i)=>{const a=i*2*Math.PI/n+rotation,x=Math.sin(a)*r,y=Math.cos(a)*r,z=n===6?(i%2?25:-25):n===5&&i===0?32:0;return[cx+x,cy-y*Math.cos(tilt)+z*Math.sin(tilt)];});
  let out=graph(pts,pts.map((_,i)=>[i,(i+1)%n]),Array(n).fill('CH2'))+T(360,39,hydrocarbonFormula('cycloalkane',n),25,'direction="ltr"');
  out+=T(110,128,n===3?'60°':n===4?'90°':'غير مستوٍ فعلًا',22)+T(115,165,n<5?'مقارنة تخطيطية':'المضلع للاتصال',16);
  if(p>.25)out+=line(560,235,520,160)+line(560,235,628,189)+`<path d="M542,202 Q574,190 590,213" stroke="#ce8645" fill="none" stroke-width="3"/>`+T(581,263,'109.5°',19);
- return out+titleStrip('الحلقات الكبيرة لا تمثلها زوايا مضلع مسطح حرفيًا');
+ return out+titleStrip(n>=5?'إسقاط مجسم تعليمي: طية للحلقة؛ الزوايا لا تقاس على إسقاط الشاشة':'نموذج اتصال مائل؛ تقارن الزاوية التخطيطية بالقيمة المعتادة للكربون');
 }
 function benzenePreparationScene(s,p) {
  if(s.mode==='tar')return distillationScene(s,p,{caption:'التقطير التجزيئي: جزء البنزين 80–82°C',product:'C6H6',source:'قطران الفحم',reflux:false,oxidation:false});
@@ -291,7 +427,7 @@ function benzenePreparationScene(s,p) {
 }
 function positionsScene(s,p) {
  const preferred=directorPositions(s.mode),pos=s.position,cy=205,r=80;
- let out=ring(360,cy,r,{attachments:{1:s.mode,...(p>.25?{[pos]:'X'}:{})},numbered:true,highlight:p>.1?preferred:[]});
+ let out=ring(360,cy,r,{attachments:{1:s.mode,...(p>.25?{[pos]:'X'}:{})},numbered:true,highlight:p>.1?preferred:[],fixed:true});
  const labels=[[605,135,'أرثو: 2,6'],[605,185,'ميتا: 3,5'],[605,235,'بارا: 4']];out+=labels.map(([x,y,t])=>T(x,y,t,18)).join('');
  for(let i=2;i<=6;i++){const a=i*Math.PI/3-Math.PI/3,x=360+Math.sin(a)*r*1.4,y=cy-Math.cos(a)*r*1.4;out+=`<circle cx="${x}" cy="${y}" r="23" fill="transparent" data-position="${i}" class="c5-position" role="button" tabindex="0" aria-label="اختيار الموضع ${i}"/>`;}
  return out+T(360,34,'اختر بديلًا أولًا ثم موضع البديل التالي',21)+titleStrip(preferred.includes(pos)?'الموضع المختار يوافق التوجيه المقرر':'قارن اختيارك بالمواضع المضيئة حسب المجموعة');
@@ -360,19 +496,41 @@ function sodiumScene(s,p) {
  return out+titleStrip(chloride?'استبدال OH كاملة بـ Cl':water?'تحلل الألكوكسيد بالماء يعيد OH؛ لا يتولد H2':'Na يستبدل H في OH؛ لا يمس H المرتبطة بـ C');
 }
 function distillationScene(s,p,{caption='التقطير',product='ناتج',source='مزيج',reflux=false,oxidation=true,gas=false}={}) {
- const inert=s.mode==='tertiary';const color=oxidation?(s.condition==='correct'?(p>.45&&!inert?'#5c9665':'#de8e37'):(p>.45&&!inert?'#d2dae5':'#87509c')):'#c8dce5';
- let out=box(50,245,255,63,'#9abccd','fill-opacity=".25" stroke="#7496a4" stroke-width="2"')+flask(177,202,color)+heat(177,333,s.active,p)+T(reflux?443:177,reflux?118:80,source,17)+T(360,30,caption,20);
- if(reflux) {
-  out+=box(151,52,52,126,'#93bfd4','fill-opacity=".3" stroke="currentColor" stroke-width="2"')+line(169,52,169,176)+line(185,52,185,176)+line(151,142,119,142)+line(203,73,235,73)+T(278,76,'ماء تبريد',16);
-  out+=stream([[175,180],[175,75]],p,'#dfbea0',4)+(s.active?drop(177,100,p,'#b3d3e3'):'')+T(430,145,'البخار يصعد',20)+T(430,190,'القطرات تعود',20)+T(430,250,product,22,'direction="ltr"');
- } else {
-  out+=`<path d="M194,121 L320,94 L542,196 V240" stroke="currentColor" stroke-width="4" fill="none"/>`+`<path d="M325,77 L529,170 L516,200 L313,107 Z" fill="#9bc8d8" fill-opacity=".34" stroke="currentColor" stroke-width="2"/>`+line(340,84,340,54)+line(506,192,506,222)+T(422,78,'مكثف مائل',17);
-  out+=stream([[195,121],[320,94],[530,190]],p,'#e0c19e',5);
+ if(reflux) return `<g transform="translate(8 16) scale(.98)">${refluxApparatus(refluxFrame('organic-oxidation-dehydration',s),p,true)}</g>`
+  +T(503,78,source,18)+T(503,144,'يصعد البخار داخل الأنبوبة الوسطى',19)
+  +T(503,201,s.cooling?'تعود القطرات إلى المزيج':'التبريد متوقف؛ لا يظهر رجوع قطرات',18)
+  +T(503,274,product,24);
+ const color=oxidation?oxidizingSolution(s,p):'#c8dce5',cooling=s.cooling!==false,collection=s.active&&cooling?p:0;
+ let out=support(81,169,99)+box(50,245,255,63,'#9abccd','fill-opacity=".25" stroke="#7496a4" stroke-width="2"')+flask(177,202,color)+heat(177,333,s.active,p)+T(177,80,source,17)+T(360,30,caption,20);
+  out+=stopper(177,115)+glassPipe('M177,121V96H305L542,202V226')+`<path d="M323,82 L535,176 L521,207 L309,113 Z" fill="#9bc8d8" fill-opacity=".34" stroke="#7892a3" stroke-width="2"/>`+glassPipe('M337,89V57 M510,202V230')+T(422,62,'مكثف مائل',17)+T(591,223,'ماء داخل',14)+T(330,50,'خارج',13);
+  if(cooling)out+=stream([[510,230],[510,194],[328,101],[337,89],[337,57]],p||.001,'#4d9fcd',8,true);
+  const vaporRoute=[[177,121],[177,98],[305,98],[542,202],[542,221]];
+  out+=stream(vaporRoute,p,'#e0c19e',5);
   if(gas){out+=tube(530,210,'#c8dfe9',.55)+bubbles(539,343,25,65,p)+T(566,366,product,18);}
-  else {out+=flask(553,270,'#c1dbe8',p*.5)+(s.active?drop(543,210,p):'')+T(554,364,product,18,'direction="ltr"');}
- }
- if(s.active)out+=bubbles(145,244,65,35,p);
- return out;
+  else {out+=flask(553,270,'#c1dbe8',Math.max(0,collection-.38)*.85)+(collection>.38&&p<1?drop(543,216,p):'')+T(554,364,product,18,'direction="ltr"');}
+ if(s.active)out+=bubbles(145,244,65,35,p||.001,'#e8f5ff',8,true);
+ return `<g data-distillation-cooling="${cooling}" data-distillation-collection="${Math.max(0,collection-.38).toFixed(4)}">${out}</g>`;
+}
+function distillationMobileScene(s,p){
+ const color=oxidizingSolution(s,p),waterOn=s.active&&p>.04,cooling=s.cooling!==false,collection=s.active&&cooling?p:0;
+ let out=T(180,24,'أكسدة الإيثانول ثم تقطير الإيثانال',18);
+ out+=`<path d="M20 346H340V361H20Z" fill="url(#c5-metal)" stroke="#617b89"/><path d="M36 281H153V328H36Z" fill="#8cbccd" fill-opacity=".22" stroke="#7896a3" stroke-width="3"/><path d="M42 298q53 9 105 0v27H42Z" fill="#99cedd" fill-opacity=".38"/>`;
+ out+=support(52,184,91)+`<path d="M47 160V125Q47 119 54 119H94Q101 119 101 126V160Q101 198 75 213Q47 198 47 160Z" fill="url(#c5-glass)" stroke="#8099a5" stroke-width="3"/><path d="M51 171Q75 164 97 171V188Q75 207 51 188Z" fill="${color}" fill-opacity=".74"/><ellipse cx="75" cy="171" rx="23" ry="4" fill="${color}" fill-opacity=".65"/><path d="M61 119V92H89V119" fill="url(#c5-glass)" stroke="#8099a5" stroke-width="3"/><path d="M62 95H88L85 107H65Z" fill="#8b7466"/>`;
+ out+=heat(75,351,waterOn,p)+`<path d="M75 92V74H116L279 173V211" fill="none" stroke="#7892a3" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M75 92V74H116L279 173V211" fill="none" stroke="#e5f5f7" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`;
+ // Cooling water occupies a jacket around the same sloped condenser, with separate inlet/outlet limbs.
+ out+=`<path d="M119 57L288 158L268 192L99 91Z" fill="#8ebed5" fill-opacity=".32" stroke="#718f9e" stroke-width="3"/><path d="M126 67L280 159M111 83L265 175" fill="none" stroke="#dff7fc" stroke-width="3"/><path d="M277 174V220M110 75V48" fill="none" stroke="#7892a3" stroke-width="9"/><path d="M277 174V220M110 75V48" fill="none" stroke="#d9f1f5" stroke-width="4"/>`;
+ if(cooling)out+=stream([[277,220],[277,174],[265,175],[188,128],[111,83],[110,75],[110,48]],p||.001,'#51a4d1',8,true);
+ out+=`<path d="M279 211V229H302V245" fill="none" stroke="#7892a3" stroke-width="8" stroke-linecap="round"/><path d="M279 211V229H302V245" fill="none" stroke="#e4f5f8" stroke-width="4"/>`;
+ out+=`<path d="M280 230Q280 215 302 215Q324 215 324 230V258Q324 276 302 276Q280 276 280 258Z" fill="url(#c5-glass)" stroke="#8296a6" stroke-width="3"/>`;
+ if(collection>.38)out+=`<path d="M285 ${265-38*Math.max(0,collection-.38)}Q302 ${271-38*Math.max(0,collection-.38)} 319 ${265-38*Math.max(0,collection-.38)}V258Q319 272 302 272Q285 272 285 258Z" fill="#badde6" fill-opacity=".68"/>`;
+ out+=`<path d="M288 231V258M316 234V256" stroke="#fff" stroke-opacity=".68" stroke-width="3"/>`;
+ if(waterOn)out+=stream([[75,92],[75,74],[116,74],[190,119],[260,164],[279,205]],p,'#d2b893',6);
+ out+=T(75,229,'دورق داخل حمام مائي',14)+T(194,43,'مكثف وماء تبريد مستقل',14)+T(302,298,'جامع الإيثانال',14);
+ // A portrait molecular window stays below the apparatus instead of shrinking beside it.
+ out+=`<rect x="14" y="382" width="332" height="244" rx="13" fill="var(--c5-panel)" stroke="#9daab5"/>`+T(180,407,'داخل الجزيء: تتغير الرابطة',17);
+ const done=p>.55,pts=[[100,506],[180,506],[260,506]],labels=['CH3',done?'CH':'CH2',done?'O':'OH'],edges=done?[[0,1],[1,2,2]]:[[0,1],[1,2]];
+ out+=graph(pts,edges,labels,['#674d8c','#674d8c','#b85364'])+T(180,570,done?'يتكون CH3CHO ويغادر مع البخار':'[O] مكافئ أكسدة؛ لا ذرة حرة في الزجاجة',14)+T(180,600,'الحركة والكمية رمزيتان وليستا مردودًا مقيسًا',13);
+ return `<g data-distillation-cooling="${cooling}" data-distillation-collection="${Math.max(0,collection-.38).toFixed(4)}">${out}</g>`;
 }
 function oxidationBondScene(s,p) {
  const done=p>.55,primary=['distil','reflux'].includes(s.mode),secondary=s.mode==='secondary',tertiary=s.mode==='tertiary';let pts=[],edges=[],labels=[];
@@ -397,9 +555,22 @@ function polyolScene(s,p) {
   const y=100+row*175,points=Array.from({length:count},(_,i)=>[260+i*offset,y]);out+=chain(points,{labels:points.map((_,i)=>count===3&&i===1?'CH':'CH2')});
   for(let i=0;i<count;i++){const x=260+i*offset,dy=row===0?47:-47;out+=line(x,y,x,y+dy)+atom(x,y+dy,'OH','#b85364',16);if(p>.2&&row===0)out+=line(x,y+dy+17,x+10*Math.sin(p*6+i),y+175-47-17,'stroke-dasharray="4 5" style="stroke:#d19a55"');}
  }
- return out+T(360,308,`${count} OH لكل جزيء؛ الخطوط المتقطعة تجاذب بين الجزيئات`,18)+titleStrip('المسافات والحركة ليست مقياسًا للزوجة أو قوة رابطة');
+ return liveModel(out)+T(360,308,`${count} OH لكل جزيء؛ الخطوط المتقطعة تجاذب بين الجزيئات`,18)+titleStrip('المسافات والحركة ليست مقياسًا للزوجة أو قوة رابطة');
 }
 function phenolPairScene(s,p) {
+ if(s.mode==='prepare') {
+  const changed=p>.55,spin=motionFrame.active?motionFrame.clock*.8:0;
+  let out=T(360,24,'تحضير الفينول من كلوروبنزين',20);
+  out+=`<ellipse cx="223" cy="312" rx="165" ry="10" fill="#233344" opacity=".13"/>`+box(64,78,322,226,'url(#c5-metal)','stroke="#647d8d" stroke-width="3"')+box(78,90,294,193,'#d9eaf0','fill-opacity=".5" stroke="#829cad" stroke-width="2"');
+  out+=box(89,245,272,32,'#9ac6d6','fill-opacity=".55"')+ring(216,172,51,{attachments:{1:'Cl'},fixed:true});
+  out+=`<circle cx="355" cy="106" r="29" fill="#f8f7ef" stroke="#526875" stroke-width="4"/><path d="M355,107 L${355+18*Math.sin(spin)} ${107-18*Math.cos(spin)}" stroke="#a35339" stroke-width="3" stroke-linecap="round"/><circle cx="355" cy="107" r="3" fill="#a35339"/>`;
+  out+=T(354,147,'ضغط 300 atm',14)+T(220,111,'300°C',17)+heat(220,319,s.active,p);
+  out+=`<path d="M115,78V52h65v26 M386,177h65v-22h48" fill="none" stroke="#7892a3" stroke-width="10" stroke-linejoin="round"/><path d="M115,78V52h65v26 M386,177h65v-22h48" fill="none" stroke="#e1f5fa" stroke-width="5" stroke-linejoin="round"/>`;
+  out+=T(100,61,'NaOH مائي',15)+(s.active&&p<1?drop(180,58,p,'#a2cedb',false,50):'');
+  if(s.active&&p<1)out+=stream([[390,177],[451,177],[451,155],[497,155]],p,'#85b8c9');
+  out+=box(492,105,170,169,'var(--c5-glass)','stroke="#8296a6" stroke-width="2"')+ring(577,187,46,{attachments:{1:changed?'OH':'Cl'},fixed:true})+T(577,293,changed?'فينول + NaCl':'كلوروبنزين',17);
+  return out+titleStrip('المسار والضغط والحرارة من الكتاب؛ الحركة والزمن رمزيان');
+ }
  const sodium=s.mode==='sodium',base=s.mode==='base';let out=T(360,32,'طبق الكاشف نفسه وقارن السلوك',21);
  [190,480].forEach((x,i)=>{
   out+=tube(x-27,135,'#d7e5e8',.76)+T(x,104,i?'فينول':'إيثانول',22);
@@ -424,7 +595,7 @@ function bakeliteScene(s,p) {
   labels+=T(cx,cy+5,'CH2',15);
   if(s.active)water+=drop(cx+32,cy+13,p,'#91bbd3');
  }});
- return out+pts.map(([x,y])=>ring(x,y,32,{attachments:{1:'OH'}})).join('')+labels+water+titleStrip('الجسور تتشابك ويخرج ماء؛ ليست بلمرة فتح π');
+ return out+pts.map(([x,y])=>ring(x,y,32,{attachments:{1:'OH'},fixed:true})).join('')+labels+water+titleStrip('الجسور تتشابك ويخرج ماء؛ ليست بلمرة فتح π');
 }
 function phenolDetectionScene(s,p) {
  if(s.mode==='bakelite')return bakeliteScene(s,p);
@@ -470,18 +641,131 @@ function esterBondModel(s,p,hydrolysis=false,trace=false) {
  }
  return out+nodes;
 }
+function refluxAvailable(type, mode) {
+ return type==='organic-esterification'
+  || type==='organic-ester-hydrolysis'&&mode!=='ammonia'
+  || type==='organic-oxidation-dehydration'&&['reflux','secondary','tertiary'].includes(mode);
+}
+
+function oxidizingSolution(s, p) {
+ const reacted=p>.45&&s.mode!=='tertiary';
+ return s.condition==='correct'?(reacted?'#578764':'#c48035'):(reacted?'#b0c7cc':'#784aa0');
+}
+
+function refluxFrame(type, state) {
+ const heating=state.active&&(type!=='organic-esterification'||state.amount>0);
+ const boiling=heating&&state.progress>.08;
+ const cooling=state.cooling;
+ const condensing=boiling&&cooling&&state.progress>.16;
+ return {heating,boiling,cooling,condensing,time:state.motionTime,
+  color:type==='organic-oxidation-dehydration'?oxidizingSolution(state,state.active?state.progress:0):'#bfd6d8'};
+}
+
 function esterScene(s,p,hydrolysis=false,trace=false) {
- const caption=hydrolysis?'تسخين وقطع وصلة الإستر حسب الوسط':'حمام مائي + مكثف ارتجاع + تتبع وصلة الإستر';
- let out=T(360,29,caption,19)+box(42,250,240,65,'#a0c1d3','fill-opacity=".27" stroke="#7496a4" stroke-width="2"')+flask(160,207,'#d4e5eb')+heat(160,337,s.active,p);
- out+=box(140,64,40,113,'#a0c9d9','fill-opacity=".35" stroke="currentColor" stroke-width="2"')+line(154,64,154,177)+line(167,64,167,177)+line(140,150,119,150)+line(180,84,200,84);
- if(s.active)out+=bubbles(131,248,58,35,p)+stream([[159,182],[159,80]],p,'#e4cdb8',3)+drop(159,104,p);
- out+=esterBondModel(s,p,hydrolysis,trace)+T(160,350,'تسخين غير مباشر',15);
- return out+titleStrip(hydrolysis?'غيّر الوسط؛ الحمض والملح والأميد نواتج مختلفة':'ألوان الذرات لتمييز المسار؛ المحلول ليس ملونًا بهذه الألوان');
+ const showBench=hydrolysis&&refluxAvailable('organic-ester-hydrolysis',s.mode);
+ const caption=s.mode==='ammonia'?'إستر وأمونيا؛ تتبع تكوّن الأميد':hydrolysis?'تحلل مائي في وسط حمضي أو قاعدي':'تتبع أكسجين الكحول في وصلة الإستر';
+ let out=T(360,25,caption,19);
+ if(showBench) out+=`<g transform="translate(4 28) scale(.91)">${refluxApparatus(refluxFrame('organic-ester-hydrolysis',s),p,true)}</g>`;
+ else out+=T(164,155,s.mode==='ammonia'?'NH3':'داخل الجزيء',19)+T(164,202,s.mode==='ammonia'?'تتغير المجموعة المرتبطة بالكربونيل':'ألوان الذرات للتمييز',15);
+ out+=esterBondModel(s,p,hydrolysis,trace);
+ return out+titleStrip(hydrolysis?'غيّر الوسط؛ الحمض والملح والأميد نواتج مختلفة':'ألوان الذرات لتمييز المسار');
+}
+const condenserPhotoUrl=new URL('../assets/photos/condenser-droplets-cc-by-sa-4.0.jpg',import.meta.url).href;
+const condenserPhotoCredit=`<p class="c5-photo-credit">لقطة مقرّبة لقطرات التكاثف على مكثف زجاجي. يوضّح الرسم المتحرك عودة القطرات إلى الدورق. تصوير <a href="https://commons.wikimedia.org/wiki/File:Condenser-droplets.jpg">Vulpes-bengalensis (Wikimedia Commons)</a>، بترخيص <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>`;
+
+function condenserPhotoDrops(time) {
+ const trails=[
+  {x:495,y:84,travel:185,period:2.9,offset:.1,r:3.1},
+  {x:518,y:101,travel:173,period:3.8,offset:.58,r:2.5},
+  {x:538,y:128,travel:141,period:3.3,offset:.24,r:2.7},
+ ];
+ return trails.map(({x,y,travel,period,offset,r},i)=>{
+  const phase=(time/period+offset)%1;
+  const fall=phase**1.37;
+  const centerX=x+Math.sin(fall*Math.PI+i)*1.5;
+  const centerY=y+travel*fall;
+  const opacity=Math.min(1,phase*9,(1-phase)*12);
+  return `<g class="c5-photo-drop" transform="translate(${centerX.toFixed(2)} ${centerY.toFixed(2)})" opacity="${opacity.toFixed(2)}">
+   <ellipse rx="${r}" ry="${(r*(1.1+fall*.7)).toFixed(2)}" fill="#dae8eb" fill-opacity=".32" stroke="#2f454d" stroke-opacity=".57" stroke-width=".65"/>
+   <path d="M-1 0 Q-1 -2 .8 -2" stroke="#fff" stroke-opacity=".86" stroke-width=".85" fill="none" stroke-linecap="round"/>
+  </g>`;
+ }).join('');
+}
+
+function refluxApparatus(frame,p,compact=false) {
+ const {heating, cooling, boiling, condensing, color} = frame;
+ const coolantIn=[[316,163],[265,163],[240,141],[215,141],[208,128]];
+ const coolantOut=[[156,72],[143,65],[121,65],[98,48],[72,48]];
+ let out=`<ellipse cx="167" cy="341" rx="121" ry="7" fill="#263748" opacity=".2"/>
+  <path d="M44,321H91L113,333H27Z" fill="url(#c5-metal)" stroke="#4d626c" stroke-width="2"/>
+  <path d="M53,320V72" stroke="url(#c5-metal)" stroke-width="8" stroke-linecap="round"/>
+  <path d="M53 102 H154" stroke="url(#c5-metal)" stroke-width="6" stroke-linecap="round"/>
+  <rect x="44" y="95" width="19" height="15" rx="4" fill="#4d626c"/><circle cx="53" cy="102" r="3" fill="#ccd8d9"/>
+  <rect x="96" y="304" width="162" height="31" rx="6" fill="#566875"/>
+  <rect x="101" y="305" width="152" height="7" rx="3" fill="url(#c5-metal)"/>
+  <rect x="111" y="315" width="56" height="13" rx="2" fill="#293748"/>
+  <circle cx="120" cy="321.5" r="2.5" fill="${heating?'#ffc180':'#7d909a'}"/>
+  <circle cx="235" cy="320" r="8.5" fill="url(#c5-metal)" stroke="#364a51" stroke-width="1.5"/>
+  <path d="M235 314v5" stroke="#263748" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M109 256v40q0 7 9 7h126q9 0 9-7v-40" fill="url(#c5-glass)" stroke="#7e99a6" stroke-width="2.5"/>
+  <ellipse cx="181" cy="256" rx="72" ry="8" fill="url(#c5-glass)" stroke="#7794a4" stroke-width="2"/>
+  <path d="M115 269q66 13 132 0v26q0 5-6 5H121q-6 0-6-5Z" fill="#8dc1d7" fill-opacity=".35"/>
+  <path d="M115 269q66 13 132 0" fill="none" stroke="#d4f0f4" stroke-width="1.5"/>`;
+ out+=flask(181,201,color,.56);
+ out+=`<path d="M115 269q66 13 132 0v26q0 5-6 5H121q-6 0-6-5Z" fill="#a9cbd8" fill-opacity=".19"/>
+  <path d="M132 283v9m6-7v10m6-10v6" stroke="#e4f5fa" stroke-width="1.4" stroke-linecap="round"/>`;
+ out+=glassPipe('M72 48H98L121 65H143L156 72 M215 141H240L265 163H316');
+ out+=`<path d="M167 48H195V61Q210 65 210 77V127Q210 139 194 145V154H168V145Q152 139 152 127V77Q152 65 167 61Z" fill="url(#c5-glass)" stroke="#628795" stroke-width="2"/>
+  <path d="M155 78q0-12 15-15h22q15 3 15 15v48q0 13-15 16h-22q-15-3-15-16Z" fill="#85b7cf" fill-opacity="${cooling?.32:.07}"/>
+  <path d="M174 53V198m15-145V198" fill="none" stroke="#e2faff" stroke-opacity=".78" stroke-width="2"/>
+  <ellipse cx="181" cy="48" rx="14" ry="3" fill="url(#c5-glass)" stroke="#7597a5" stroke-width="1.5"/>
+  <path d="M158 80v44q0 9 6 12 M206 80v45" stroke="#fff" stroke-opacity=".61" stroke-width="2" fill="none"/>
+  <rect x="145" y="97" width="13" height="12" rx="4" fill="#647681" stroke="#3f5762"/>
+  <path d="M210 105h48l48-30h61" stroke="#7c91a1" stroke-width="1.5" stroke-dasharray="3 4" fill="none"/>
+  <circle cx="210" cy="105" r="3" fill="#7c91a1"/>`;
+ if(cooling) {
+  out+=stream(coolantIn,p||.001,'#529ac2',5,true);
+  out+=stream([[205,132],[203,110],[196,91],[158,72]],p||.001,'#7ccae7',4,true);
+  out+=stream(coolantOut,p||.001,'#529ac2',4,true);
+ }
+ if(boiling) {
+  out+=bubbles(160,271,41,28,p,'#e8f5ff',7,true);
+  out+=stream([[183,236],[183,151],[183,cooling?76:53]],p,'#cadbe1',4,true);
+ }
+ if(condensing) {
+  out+='<g class="c5-returning-drops">'+drop(181,81,p,'#c7e4ee',true,192)+drop(184,113,p+.37,'#c7e4ee',true,160)+'</g>';
+ }
+ return out+T(104,34,'خروج ماء التبريد',compact?12:14)+T(285,184,'دخول ماء التبريد',compact?12:14)
+  +T(181,360,'دورق داخل حمام مائي',16);
+}
+
+function esterificationPhotoScene(s,p) {
+ const frame=refluxFrame('organic-esterification',s);
+ const photo=`<defs><clipPath id="c5-condenser-photo"><rect x="382" y="42" width="264" height="264" rx="13"/></clipPath></defs>
+  <g clip-path="url(#c5-condenser-photo)">
+   <image href="${h(condenserPhotoUrl)}" x="382" y="42" width="264" height="264">
+    <title>تكاثف على المكثف الزجاجي، تصوير Vulpes-bengalensis</title>
+   </image>
+   ${frame.condensing?condenserPhotoDrops(motionFrame.clock):''}
+  </g>
+  <rect x="382" y="42" width="264" height="264" rx="13" fill="none" stroke="#7c91a1" stroke-width="1.5"/>`;
+ return refluxApparatus(frame,p)+photo+T(514,332,'تكاثف البخار داخل المكثف',17)
+  +T(514,359,frame.condensing?'القطرات تهبط نحو الدورق':'لقطة مقرّبة من مكثف زجاجي',14)
+  +esterificationMolecules(s,p);
+}
+function esterificationMolecules(s,p) {
+ const conclusion=p>.55?'وصلة الإستر والماء؛ مقدار الاتزان غير محسوب':'تتبّع أكسجين الكحول أثناء تكوّن وصلة الإستر';
+ return box(34,385,652,242,'var(--c5-panel)')
+  +T(360,416,'تتبّع الروابط داخل الجزيئات',18)
+  +`<g transform="translate(-17 352) scale(.77)">${esterBondModel(s,p,false,true)}</g>`
+  +T(360,611,conclusion,15);
 }
 function saponificationScene(s,p) {
- const water=s.mode==='water',salt=s.mode==='potassium'?'K':'Na';let out=T(360,30,'جزيء من الجزء المتفاعل: ثلاث وصلات على هيكل واحد',20);
- out+=`<path d="M75,63 V300 H645 V63" fill="var(--c5-glass)" stroke="currentColor" stroke-width="3"/>`+box(80,250,560,46,'#a8ccd7','fill-opacity=".27"')+box(80,210,560,40,'#d4bc62',`fill-opacity="${.22*(1-p)}"`)+heat(360,334,s.active,p);
- const stock=saponification(s.amount,s.alkali),reacted=water?s.amount:stock.reacted,canReact=reacted>0?1:0,extent=p*canReact;
+ const water=s.mode==='water',salt=s.mode==='potassium'?'K':'Na',frame=saponificationFrameFromState(s),extent=frame.moleculeProgress;
+ let out=T(360,30,'جزيء ممثل من الجزء المتفاعل؛ وكمية الدهن الباقية',19);
+ out+=`<g data-saponification-state data-reacted="${frame.reacted.toFixed(6)}" data-remaining-fat="${frame.remainingFat.toFixed(6)}" data-soap="${frame.soap.toFixed(6)}"><path d="M525 100V285Q525 299 539 299H631Q645 299 645 285V100" fill="var(--c5-glass)" stroke="#8296a6" stroke-width="3"/>`+box(530,210,110,82,'#a8ccd7','fill-opacity=".4"');
+ if(frame.remainingFat>0)out+=box(530,210-52*frame.remainingFraction,110,52*frame.remainingFraction,'#d4bc62',`data-fat-layer data-remaining-moles="${frame.remainingFat.toFixed(6)}" fill-opacity=".8" stroke="#aa8b3c" stroke-width="1.2"`);
+ out+=T(585,89,'باقي الدهن',14)+T(585,321,`${number(frame.remainingFat)} mol`,16,'direction="ltr"')+'</g>'+heat(585,334,s.active,p);
  const baseX=155,glycolY=[115,185,255];
  out+=line(baseX,glycolY[0],baseX,glycolY[2]);
  glycolY.forEach((y,i)=>{
@@ -492,9 +776,8 @@ function saponificationScene(s,p) {
   out+=`<polyline points="${tailx},${y} ${tailx+26},${y-11} ${tailx+52},${y} ${tailx+78},${y-11} ${tailx+104},${y}" fill="none" stroke="#806b40" stroke-width="5"/>`;
   if(cut)out+=T(tailx+117,y+6,`R${i+1}`,17,'direction="ltr"');
  });
- if(!water&&extent>.6){const cx=563,cy=190;out+=circle(cx,cy,27,'#c2a149','fill-opacity=".7"');for(let i=0;i<10;i++){const a=i*Math.PI/5;out+=line(cx+Math.cos(a)*26,cy+Math.sin(a)*26,cx+Math.cos(a)*47,cy+Math.sin(a)*47,'style="stroke:#9c8552"')+circle(cx+Math.cos(a)*52,cy+Math.sin(a)*52,6,'#6e94b0');}out+=T(cx,278,'تجمع صابوني رمزي',15);}
- if(s.active)out+=bubbles(95,285,35,50,p);
- if(!water&&stock.remainingFat>0)out+=T(550,72,`باقي الدهن: ${number(stock.remainingFat)} mol`,16);
+ if(!water&&frame.soap>0&&extent>.6){const cx=585,cy=251;out+=circle(cx,cy,12,'#c2a149','fill-opacity=".7"');for(let i=0;i<10;i++){const a=i*Math.PI/5;out+=line(cx+Math.cos(a)*12,cy+Math.sin(a)*12,cx+Math.cos(a)*21,cy+Math.sin(a)*21,'style="stroke:#9c8552"')+circle(cx+Math.cos(a)*25,cy+Math.sin(a)*25,3,'#6e94b0');}out+=T(585,282,'تجمع صابوني رمزي',11);}
+ if(s.active)out+=bubbles(535,288,20,60,p);
  return out+titleStrip(water?'النواتج أحماض حرة وجليسرول':'الصابون أملاح السلاسل؛ الجليسرول يرجع إلى 3OH');
 }
 function ethyneFlameScene(s,p) {
@@ -532,11 +815,23 @@ function dacronScene(s,p) {
  return out+titleStrip('روابط الإستر تتكون؛ الطرفان COOH يصلحان لاستمرار السلسلة');
 }
 
-export function experimentScene(type,s) {
- const empty = ['organic-methane','organic-ethyne','organic-alcohol-preparation','organic-alcohol-hydroxyl','organic-acid-reactions','organic-esterification','organic-saponification'].includes(type) && s.amount === 0;
+export function experimentScene(type,s,{moleculesOnly=false}={}) {
+ const empty = ['organic-methane','organic-ethyne','organic-alcohol-preparation','organic-alcohol-hydroxyl','organic-polyols','organic-acid-reactions','organic-esterification','organic-saponification'].includes(type) && s.amount === 0;
  if(empty) s={...s,active:false};
+ motionFrame={clock:Number.isFinite(s.motionTime)?s.motionTime:0,active:s.active,progress:s.progress};
  const p=s.active?s.progress:0;let body='';
- if(type==='organic-origin')body=originScene(s,p);
+ const distilMobile=type==='organic-oxidation-dehydration'&&s.mode==='distil'&&globalThis.matchMedia?.('(max-width: 700px)').matches;
+ let viewBox=distilMobile?'0 0 360 650':`0 0 720 ${type==='organic-oxidation-dehydration'?650:type==='organic-esterification'?640:390}`;
+ if(moleculesOnly&&type==='organic-esterification'){
+  viewBox='0 377 720 261';
+  body=esterificationMolecules(s,p);
+ } else if(moleculesOnly&&type==='organic-oxidation-dehydration'){
+  viewBox='0 400 720 247';
+  body=oxidationBondScene(s,p);
+ } else if(moleculesOnly&&type==='organic-ester-hydrolysis'){
+  viewBox='285 85 428 227';
+  body=esterBondModel(s,p,true);
+ } else if(type==='organic-origin')body=originScene(s,p);
  else if(type==='organic-isomers')body=isomerScene(s,p);
  else if(type==='organic-element-test')body=elementScene(s,p);
  else if(type==='organic-alkane-builder')body=alkaneScene(s,p);
@@ -553,19 +848,20 @@ export function experimentScene(type,s) {
  else if(type==='organic-functional-groups')body=functionalScene(s,p);
  else if(type==='organic-alcohol-preparation')body=fermenterScene(s,p);
  else if(type==='organic-alcohol-hydroxyl')body=sodiumScene(s,p);
- else if(type==='organic-oxidation-dehydration')body=oxidationScene(s,p)+oxidationBondScene(s,p);
+ else if(type==='organic-oxidation-dehydration')body=distilMobile?distillationMobileScene(s,p):oxidationScene(s,p)+oxidationBondScene(s,p);
  else if(type==='organic-polyols')body=polyolScene(s,p);
  else if(type==='organic-phenol-acidity')body=phenolPairScene(s,p);
  else if(type==='organic-phenol-detection')body=phenolDetectionScene(s,p);
  else if(type==='organic-acid-structure')body=functionalScene(s,p,'acids');
  else if(type==='organic-acid-reactions')body=acidScene(s,p);
  else if(type==='organic-life-acids')body=functionalScene(s,p,'life');
- else if(type==='organic-esterification')body=esterScene(s,p);
+ else if(type==='organic-esterification')body=esterificationPhotoScene(s,p);
  else if(type==='organic-ester-hydrolysis')body=esterScene(s,p,true);
  else if(type==='organic-saponification')body=saponificationScene(s,p);
  else if(type==='organic-dacron-salicylate')body=dacronScene(s,p);
  else throw new RangeError(`معمل عضوي غير معروف: ${type}`);
- return `<svg viewBox="0 0 720 ${type==='organic-oxidation-dehydration'?650:390}" role="img" aria-label="${h(labelFor(type,s.mode))}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="c5-glass" x1="0" x2="1"><stop stop-color="#c4d6e4" stop-opacity=".5"/><stop offset=".17" stop-color="white" stop-opacity=".14"/><stop offset=".7" stop-color="#aec8dc" stop-opacity=".09"/><stop offset="1" stop-color="#d7e8f4" stop-opacity=".6"/></linearGradient><linearGradient id="c5-metal"><stop stop-color="#69788b"/><stop offset=".28" stop-color="#c9d3df"/><stop offset=".55" stop-color="#8494a8"/><stop offset="1" stop-color="#4f5d72"/></linearGradient><marker id="c5-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="currentColor"/></marker></defs>${body}</svg>`;
+ body='<defs><clipPath id="c5-collector"><path d="M553,290V125q0,-5 5,-5h59q5,0 5,5v165Z"/></clipPath></defs>'+body;
+ return `<svg viewBox="${viewBox}" role="img" aria-label="${h(labelFor(type,s.mode))}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="c5-glass" x1="0" x2="1"><stop stop-color="#51849e" stop-opacity=".22"/><stop offset=".07" stop-color="#ebfaff" stop-opacity=".74"/><stop offset=".13" stop-color="white" stop-opacity=".12"/><stop offset=".38" stop-color="#a8cada" stop-opacity=".07"/><stop offset=".78" stop-color="#b3d2e0" stop-opacity=".15"/><stop offset=".94" stop-color="#497991" stop-opacity=".35"/><stop offset="1" stop-color="#effbff" stop-opacity=".67"/></linearGradient><linearGradient id="c5-metal"><stop stop-color="#465d6c"/><stop offset=".17" stop-color="#8499a7"/><stop offset=".31" stop-color="#e2e8ec"/><stop offset=".43" stop-color="#a8b5bf"/><stop offset=".72" stop-color="#6c7f8e"/><stop offset=".93" stop-color="#c2ced7"/><stop offset="1" stop-color="#435a6b"/></linearGradient><radialGradient id="c5-sphere" cx=".29" cy=".21" r=".83"><stop stop-color="white" stop-opacity=".8"/><stop offset=".17" stop-color="white" stop-opacity=".2"/><stop offset=".44" stop-color="white" stop-opacity="0"/><stop offset=".8" stop-color="#0c152c" stop-opacity=".25"/><stop offset="1" stop-color="#071422" stop-opacity=".65"/></radialGradient><linearGradient id="c5-flame" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#3578cf"/><stop offset=".42" stop-color="#77d0f8" stop-opacity=".92"/><stop offset="1" stop-color="#b2d8ee" stop-opacity=".12"/></linearGradient><marker id="c5-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="currentColor"/></marker></defs>${body}</svg>`;
 }
 const choose=(id,key,title,opts,value)=>`<div class="control-field"><label for="${id}-${key}">${h(title)}</label><select id="${id}-${key}" data-field="${key}">${opts.map(([v,t])=>`<option value="${h(v)}" ${String(value)===String(v)?'selected':''}>${h(plainChem(t))}</option>`).join('')}</select></div>`;
 const range=(id,key,title,min,max,step,value)=>`<div class="control-field"><label for="${id}-${key}">${h(title)}: <output>${h(value)}</output></label><input id="${id}-${key}" data-field="${key}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"></div>`;
@@ -577,10 +873,14 @@ function controlsFor(type,s,id) {
  if(type==='organic-substitution'&&s.mode==='chlorine')out+=choose(id,'stage','عدد ذرات H المراد إحلالها',[[1,'1'],[2,'2'],[3,'3'],[4,'4']],s.stage)+choose(id,'condition','شرط بدء التفاعل',[['correct','UV مفعل'],['absent','دون UV أو تسخين بدء']],s.condition);
  if(type==='organic-ethene')out+=choose(id,'condition','شرط التسخين',[['correct','180°C: مسار الإيثين'],['wrong','140°C: لا إيثين بهذا المسار']],s.condition);
  if(type==='organic-ethyne'&&['hydrogen','bromine','hbr'].includes(s.mode))out+=choose(id,'stage','عدد جرعات المتفاعل لكل مول',[[1,'1 mol: أول إضافة'],[2,'2 mol: الإضافة الكاملة']],Math.min(s.stage,2));
+ if(type==='organic-ethyne'&&s.mode==='prepare')out+=range(id,'waterRatio','مول H2O لكل مول CaC2',0,4,.1,s.waterRatio??2);
  if(type==='organic-aromatic-positions')out+=choose(id,'position','موضع البديل التالي',[[2,'2: أرثو'],[3,'3: ميتا'],[4,'4: بارا'],[5,'5: ميتا'],[6,'6: أرثو']],s.position);
  if(type==='organic-oxidation-dehydration'&&!['ether','ethene'].includes(s.mode))out+=choose(id,'condition','المؤكسد المحمض',[['correct','ثنائي كرومات: برتقالي→أخضر'],['permanganate','برمنجنات: زوال البنفسجي']],s.condition);
  if(['organic-methane','organic-ethyne','organic-alcohol-preparation','organic-alcohol-hydroxyl','organic-polyols','organic-acid-reactions','organic-esterification','organic-saponification'].includes(type))out+=range(id,'amount',type==='organic-esterification'?'مولات الحمض (الكحول ثابت 0.3mol)':'مولات مادة البداية في الحساب النظري',0,1,.05,s.amount);
  if(type==='organic-saponification'&&s.mode!=='water')out+=range(id,'alkali','مولات القلوي المتاحة',0,3,.05,s.alkali);
+ if(refluxAvailable(type,s.mode)||type==='organic-oxidation-dehydration'&&s.mode==='distil'){
+  out+=`<label class="c5-cooling"><input type="checkbox" data-field="cooling" ${s.cooling?'checked':''}> تشغيل ماء التبريد</label>`;
+ }
  return out;
 }
 export function mountLab(host,lesson) {
@@ -590,25 +890,217 @@ export function mountLab(host,lesson) {
  const id=`c5-${lesson.id}`;host.classList.add('c5-lab');
  host.innerHTML=`<div class="lab-toolbar"><button type="button" class="primary" data-act="run">نفّذ التجربة</button><button type="button" class="secondary" data-act="pause" aria-pressed="true">تشغيل الحركة</button><button type="button" class="secondary" data-act="step">خطوة واحدة</button><button type="button" class="secondary" data-act="reset">إعادة الضبط</button><button type="button" class="secondary" data-act="record">سجّل الحالة</button></div><div class="lab-controls c5-controls"></div><p class="c5-instructions">اختر المسار ثم نفّذه. مساحة الجهاز: مسافة للإيقاف والتشغيل، سهم يمين لخطوة، R للإعادة. جميع الأزرار تعمل باللمس ولوحة المفاتيح.</p><div class="lab-viewport c5-viewport" tabindex="0" role="region" aria-label="${h(lesson.lab.title)}"><div class="lab-scene"></div></div><p class="c5-progress" role="status" aria-live="polite"></p><div class="readings c5-readings"></div><p class="lab-note">الزمن وعدد الجسيمات والحركة مبطأة ورمزية؛ لا تمثل سرعة أو مردودًا أو قياسات تجريبية. ألوان نماذج الذرات للتمييز، أما ألوان الكواشف والرواسب فبحسب الملاحظات الموثقة. هذا جهاز تعليمي افتراضي وليس تعليمات لإجراء التفاعلات منزليًا.</p><div data-c5-notebook></div>`;
  const controls=host.querySelector('.c5-controls'),scene=host.querySelector('.lab-scene'),readings=host.querySelector('.readings'),status=host.querySelector('.c5-progress'),viewport=host.querySelector('.c5-viewport');
+ if(type==='organic-esterification'){
+  viewport.insertAdjacentHTML('afterend',condenserPhotoCredit);
+ }
  const notebook=createNotebook(host.querySelector('[data-c5-notebook]'),lesson.id);
- function draw(withReadings=true){if(!alive)return;scene.innerHTML=experimentScene(type,state);if(withReadings)readings.innerHTML=Object.entries(experimentReadings(type,state)).map(([k,v])=>`<div class="reading"><span>${h(k)}</span><strong>${chemHTML(v)}</strong></div>`).join('');const b=host.querySelector('[data-act=pause]');b.textContent=paused?'تشغيل الحركة':'إيقاف الحركة';b.setAttribute('aria-pressed',String(paused));if(withReadings)status.textContent=!state.active?'الجهاز جاهز قبل الفعل.':state.progress>=1?'اكتملت دورة الشرح الرمزية. غيّر اختيارًا أو أعد التنفيذ للمقارنة.':paused?'الحركة متوقفة عند خطوة رمزية.':'التجربة الرمزية قيد العرض؛ يمكنك إيقافها وفحصها.';}
+ let refluxBench=null, refluxLoad=null, refluxStage=null, refluxUnavailable=false;
+ let methaneBench=null, methaneLoad=null, methaneStage=null, methaneUnavailable=false;
+ let elementBench=null, elementLoad=null, elementStage=null, elementUnavailable=false;
+ let ethyneBench=null, ethyneLoad=null, ethyneStage=null, ethyneUnavailable=false;
+ let distillationBench=null, distillationLoad=null, distillationStage=null, distillationUnavailable=false;
+ const photoMarkup=type==='organic-esterification'?'<figure class="c5-reflux-photo"><img src="'+h(condenserPhotoUrl)+'" alt="لقطة مقرّبة لقطرات التكاثف داخل مكثف زجاجي" loading="lazy"><figcaption>قطرات حقيقية داخل مكثف زجاجي</figcaption></figure>':'';
+ function dropRefluxBench(){
+  refluxBench?.dispose();refluxBench=null;refluxStage=null;
+ }
+ function dropMethaneBench(){
+  methaneBench?.dispose();methaneBench=null;methaneStage=null;
+ }
+ function dropElementBench(){
+  elementBench?.dispose();elementBench=null;elementStage=null;
+ }
+ function dropEthyneBench(){
+  ethyneBench?.dispose();ethyneBench=null;ethyneStage=null;
+ }
+ function dropDistillationBench(){
+  distillationBench?.dispose();distillationBench=null;distillationStage=null;
+ }
+ const methaneFrame=()=>({active:state.active&&state.amount>0,progress:state.active&&state.amount>0?state.progress:0,amount:state.amount,time:state.motionTime});
+ const ethyneFrame=()=>ethyneFrameFromState(state);
+ const elementFrame=()=>({active:state.active,progress:state.active?state.progress:0,time:state.motionTime,mode:state.mode});
+ async function makeElementBench(){
+  try {
+   const {mountElementTestBench}=await import('./chapter5.element-test.js');
+   if(!alive||type!=='organic-element-test'||elementUnavailable)return;
+   const stage=document.createElement('div');stage.className='c5-element-stage';
+   stage.innerHTML='<canvas class="c5-element-canvas" role="img" aria-label="قطار كشف ثلاثي الأبعاد: أنبوبة احتراق بها عينة وأكسيد نحاس تسخن، ثم أنبوبة كبريتات نحاس لامائية، ثم دورق ماء الجير؛ تتغير الكواشف مع مرور نواتج الاحتراق"></canvas><div class="c5-methane-labels" aria-label="أجزاء الجهاز"><span>أنبوبة احتراق وعينة جافة</span><span>أكسيد نحاس وتسخين</span><span>كبريتات نحاس لامائية</span><span>دورق ماء الجير</span></div><p class="c5-element-note">تغيّر لون الكاشف والتعكر وفق الدليل النوعي في الكتاب؛ حركة الغاز والجسيمات تمثيلية وليست قياسًا أو تعليمات لإجراء تجربة حقيقية.</p>';
+   const canvas=stage.querySelector('canvas');
+   const mounted=mountElementTestBench(canvas);
+   if(!mounted){elementUnavailable=true;return;}
+   canvas.addEventListener('element-test-render-unavailable',()=>{
+    elementUnavailable=true;dropElementBench();
+    if(alive&&type==='organic-element-test')scene.innerHTML=experimentScene(type,state);
+   },{once:true});
+   scene.replaceChildren(stage);elementStage=stage;elementBench=mounted;
+   elementBench.render(elementFrame());
+  } catch(error) {
+   elementUnavailable=true;
+   if(elementStage){dropElementBench();scene.innerHTML=experimentScene(type,state);}
+   console.warn('تعذر عرض قطار الكشف المجسم؛ عُرض الرسم التفاعلي البديل.',error);
+  } finally {elementLoad=null;}
+ }
+ async function makeMethaneBench(){
+  try {
+   const {mountMethaneBench}=await import('./chapter5.methane.js');
+   if(!alive||type!=='organic-methane'||state.mode!=='prepare'||methaneUnavailable)return;
+   const stage=document.createElement('div');stage.className='c5-methane-stage';
+   stage.innerHTML='<canvas class="c5-methane-canvas" role="img" aria-label="منضدة مجسمة لتقطير جاف لخليط أسيتات الصوديوم والجير الصودي، وأنبوب توصيل وحوض ماء وأنبوبة غاز مقلوبة يتغير سطح الماء فيها تمثيليًا"></canvas><div class="c5-methane-labels" aria-label="أجزاء المنضدة"><span>أنبوب تسخين وخليط صلب</span><span>مسار توصيل الغاز</span><span>حوض ماء</span><span>جامع غاز مقلوب</span></div><p class="c5-methane-note">الفقاعات وارتفاع سطح الماء وحركة اللهب رمزية؛ لا تمثل حجمًا بالملليلتر أو سرعة أو مردودًا.</p>';
+   const canvas=stage.querySelector('canvas');
+   const mounted=mountMethaneBench(canvas);
+   if(!mounted){methaneUnavailable=true;return;}
+   canvas.addEventListener('methane-render-unavailable',()=>{
+    methaneUnavailable=true;dropMethaneBench();
+    if(alive&&type==='organic-methane'&&state.mode==='prepare')scene.innerHTML=experimentScene(type,state);
+   },{once:true});
+   scene.replaceChildren(stage);methaneStage=stage;methaneBench=mounted;
+   methaneBench.render(methaneFrame());
+  } catch(error) {
+   methaneUnavailable=true;
+   if(methaneStage){dropMethaneBench();scene.innerHTML=experimentScene(type,state);}
+   console.warn('تعذر عرض منضدة الميثان المجسمة؛ عُرض الرسم التفاعلي البديل.',error);
+  } finally {methaneLoad=null;}
+ }
+ async function makeEthyneBench(){
+  try {
+   const {mountEthyneBench}=await import('./chapter5.ethyne.js');
+   if(!alive||type!=='organic-ethyne'||state.mode!=='prepare'||ethyneUnavailable)return;
+   const stage=document.createElement('div');stage.className='c5-ethyne-stage';
+   stage.innerHTML='<canvas class="c5-ethyne-canvas" role="img" aria-label="جهاز ثلاثي الأبعاد لتحضير الإيثاين: قمع تنقيط ماء على دورق كربيد كالسيوم، وخط غاز يمر بغاسلة كبريتات نحاس محمضة، ثم جامع مقلوب فوق الماء؛ تتحرك قطرات الماء وفق خطوات العرض ويهبط سطح الماء رمزيًا مع جمع الغاز"></canvas><div class="c5-ethyne-labels" aria-label="أجزاء المنضدة"><span>قمع تنقيط الماء</span><span>دورق CaC₂؛ تتغير بقاياه وفق النسبة</span><span>غاسلة CuSO₄ المحمّضة لتنقية الغاز</span><span>جامع الإيثاين فوق الماء</span></div><p class="c5-ethyne-note">تحكم في نسبة الماء إلى CaC₂ لملاحظة المتفاعل المحدد والفائض من المعادلة. حركة الغاز وإزاحة الماء رمزية، ولا تمثل حجمًا أو سرعة أو مردودًا تجريبيًا.</p>';
+   const canvas=stage.querySelector('canvas');
+   const mounted=mountEthyneBench(canvas);
+   if(!mounted){ethyneUnavailable=true;return;}
+   canvas.addEventListener('ethyne-render-unavailable',()=>{
+    ethyneUnavailable=true;dropEthyneBench();
+    if(alive&&type==='organic-ethyne'&&state.mode==='prepare')scene.innerHTML=experimentScene(type,state);
+   },{once:true});
+   scene.replaceChildren(stage);ethyneStage=stage;ethyneBench=mounted;
+   ethyneBench.render(ethyneFrame());
+  } catch(error) {
+   ethyneUnavailable=true;
+   if(ethyneStage){dropEthyneBench();scene.innerHTML=experimentScene(type,state);}
+   console.warn('تعذر عرض منضدة الإيثاين المجسّمة؛ عُرض الرسم التفاعلي البديل.',error);
+  } finally {ethyneLoad=null;}
+ }
+ async function makeDistillationBench(){
+  try {
+   const {mountDistillationBench}=await import('./chapter5.distillation.js');
+   if(!alive||type!=='organic-oxidation-dehydration'||state.mode!=='distil'||distillationUnavailable)return;
+   const stage=document.createElement('div');stage.className='c5-distillation-stage';
+   stage.innerHTML='<canvas class="c5-distillation-canvas" role="img" aria-label="جهاز تقطير مجسم: دورق أكسدة إيثانول في حمام مائي، ومسار بخار متصل بمكثف مائل له ماء تبريد مستقل، ثم قطرات إيثانال في دورق استقبال"></canvas><div class="c5-distillation-details"><div class="c5-ethyne-labels"><span>دورق الأكسدة داخل حمام مائي</span><span>بخار الإيثانال يسير إلى المكثف</span><span>ماء التبريد يدخل من الطرف الأسفل ويخرج من الأعلى</span><span>وعاء مستقل يستقبل القطرات</span></div><p class="c5-distillation-note">يفصل التقطير الإيثانال عن مزيج الأكسدة. ارتفاع السائل وحركة البخار والقطرات رمزية، ولا تمثل سرعة أو حجمًا أو مردودًا مقيسًا.</p></div><div class="c5-distillation-model"></div>';
+   const mounted=mountDistillationBench(stage.querySelector('canvas'),()=>{
+    distillationUnavailable=true;dropDistillationBench();
+    if(alive&&type==='organic-oxidation-dehydration'&&state.mode==='distil')scene.innerHTML=experimentScene(type,state);
+   });
+   if(!mounted){distillationUnavailable=true;return;}
+   scene.replaceChildren(stage);distillationStage=stage;distillationBench=mounted;
+   distillationBench.render(state);
+   stage.querySelector('.c5-distillation-model').innerHTML=experimentScene(type,state,{moleculesOnly:true});
+  } catch(error) {
+   distillationUnavailable=true;dropDistillationBench();
+   if(alive&&type==='organic-oxidation-dehydration'&&state.mode==='distil')scene.innerHTML=experimentScene(type,state);
+   console.warn('تعذر عرض جهاز التقطير المجسم؛ عُرض الرسم التفاعلي البديل.',error);
+  } finally {distillationLoad=null;}
+ }
+ async function makeRefluxBench(){
+  try {
+   const {mountRefluxBench}=await import('./chapter5.reflux.js');
+   if(!alive||!refluxAvailable(type,state.mode)||refluxUnavailable)return;
+   const stage=document.createElement('div');stage.className='c5-reflux-stage';
+   stage.innerHTML='<canvas class="c5-reflux-canvas" role="img" aria-label="جهاز ارتجاع مجسم: دورق وحمام مائي ومكثف ماء، يوضح صعود البخار وعودة القطرات"></canvas>'+photoMarkup+'<div class="c5-reflux-model"></div>';
+   const canvas=stage.querySelector('canvas');
+   const mounted=mountRefluxBench(canvas);
+   if(!mounted){refluxUnavailable=true;return;}
+   scene.replaceChildren(stage);refluxStage=stage;refluxBench=mounted;
+   refluxBench.render(refluxFrame(type,state));
+   stage.querySelector('.c5-reflux-model').innerHTML=experimentScene(type,state,{moleculesOnly:true});
+  } catch(error) {
+   refluxUnavailable=true;
+   if(refluxStage){dropRefluxBench();scene.innerHTML=experimentScene(type,state);}
+   console.warn('تعذر عرض جهاز الارتجاع المجسم؛ عُرض الرسم التفاعلي البديل.',error);
+  } finally {refluxLoad=null;}
+ }
+ function drawScene(){
+  if(type==='organic-element-test'&&!elementUnavailable){
+   if(elementBench){
+    if(!elementBench.render(elementFrame())){
+     elementUnavailable=true;dropElementBench();scene.innerHTML=experimentScene(type,state);
+    }
+   } else {
+    scene.innerHTML=experimentScene(type,state);
+    if(!elementLoad)elementLoad=makeElementBench();
+   }
+   return;
+  }
+  dropElementBench();
+  if(type==='organic-ethyne'&&state.mode==='prepare'&&!ethyneUnavailable){
+   dropMethaneBench();dropRefluxBench();
+   if(ethyneBench){
+    if(!ethyneBench.render(ethyneFrame())){
+     ethyneUnavailable=true;dropEthyneBench();scene.innerHTML=experimentScene(type,state);
+    }
+   } else {
+    scene.innerHTML=experimentScene(type,state);
+    if(!ethyneLoad)ethyneLoad=makeEthyneBench();
+   }
+   return;
+  }
+  dropEthyneBench();
+  if(type==='organic-methane'&&state.mode==='prepare'&&!methaneUnavailable){
+   dropRefluxBench();
+   if(methaneBench){
+    if(!methaneBench.render(methaneFrame())){
+     methaneUnavailable=true;dropMethaneBench();scene.innerHTML=experimentScene(type,state);
+    }
+   } else {
+    scene.innerHTML=experimentScene(type,state);
+    if(!methaneLoad)methaneLoad=makeMethaneBench();
+   }
+   return;
+  }
+  dropMethaneBench();
+  if(type==='organic-oxidation-dehydration'&&state.mode==='distil'&&!distillationUnavailable){
+   dropRefluxBench();
+   if(distillationBench){
+    if(!distillationBench.render(state)){
+     distillationUnavailable=true;dropDistillationBench();scene.innerHTML=experimentScene(type,state);
+    } else distillationStage.querySelector('.c5-distillation-model').innerHTML=experimentScene(type,state,{moleculesOnly:true});
+   } else {
+    scene.innerHTML=experimentScene(type,state);
+    if(!distillationLoad)distillationLoad=makeDistillationBench();
+   }
+   return;
+  }
+  dropDistillationBench();
+  if(refluxAvailable(type,state.mode)&&!refluxUnavailable){
+   if(refluxBench){
+    refluxBench.render(refluxFrame(type,state));
+    refluxStage.querySelector('.c5-reflux-model').innerHTML=experimentScene(type,state,{moleculesOnly:true});
+   } else {
+    scene.innerHTML=experimentScene(type,state);
+    if(!refluxLoad)refluxLoad=makeRefluxBench();
+   }
+  } else {
+   dropRefluxBench();scene.innerHTML=experimentScene(type,state);
+  }
+ }
+ function draw(withReadings=true){if(!alive)return;drawScene();const b=host.querySelector('[data-act=pause]');b.disabled=media.matches;b.textContent=media.matches?'الحركة مخفضة':paused?'تشغيل الحركة':'إيقاف الحركة';b.setAttribute('aria-pressed',String(!paused&&!media.matches));host.dataset.motion=paused?'paused':'running';if(withReadings){const result=experimentReadings(type,state);readings.innerHTML=Object.entries(result).map(([k,v])=>`<div class="reading"><span>${h(k)}</span><strong>${chemHTML(v)}</strong></div>`).join('');status.textContent=result['حالة الجهاز']==='لا مادة بداية للتحول'?'لا مادة بداية؛ اختر كمية ثم نفّذ التجربة.':!state.active?'الجهاز جاهز قبل الفعل.':state.progress>=1?'اكتملت خطوات العرض الرمزية؛ أعد التنفيذ للمقارنة.':paused?'الحركة متوقفة؛ النتيجة محفوظة ويمكن التقدم بخطوة.':'راقب انتقال المادة وتغيرها على الجهاز؛ يمكنك إيقافها وفحصها.';}}
  function stop(){cancelAnimationFrame(raf);raf=0;last=0;}
- function loop(t){if(!alive||paused||!state.active)return;if(!last)last=t;const delta=Math.min(60,t-last);last=t;state.progress=Math.min(1,state.progress+delta/8500);const bucket=Math.floor(state.progress*10);draw(bucket!==readoutBucket);readoutBucket=bucket;if(state.progress<1)raf=requestAnimationFrame(loop);else{paused=true;draw(true);stop();}}
- function animate(){stop();if(!paused&&state.active&&state.progress<1)raf=requestAnimationFrame(loop);}
- function begin(){readoutBucket=-1;state.active=true;state.progress=media.matches?1:0;paused=media.matches;draw();animate();}
+ function loop(t){if(!alive||paused||!state.active)return;if(!last)last=t;const delta=t-last;if(delta>=40){last=t;state=advanceExperimentFrame(state,delta);const bucket=Math.floor(state.progress*10);draw(bucket!==readoutBucket);readoutBucket=bucket;}raf=requestAnimationFrame(loop);}
+ function animate(){stop();if(!paused&&state.active)raf=requestAnimationFrame(loop);}
+ function begin(){readoutBucket=-1;state.active=true;state.progress=media.matches?1:0;state.motionTime=0;paused=media.matches;draw();animate();}
  function action(name){
   if(name==='run'){begin();return;}
-  if(name==='pause'){if(!state.active||state.progress>=1){begin();return;}paused=!paused;draw();animate();return;}
-  if(name==='step'){stop();paused=true;state.active=true;state.progress=Math.min(1,Math.round((state.progress+.1)*10)/10);draw();return;}
+  if(name==='pause'){if(media.matches)return;if(!state.active){begin();return;}paused=!paused;draw();animate();return;}
+  if(name==='step'){stop();paused=true;state.active=true;state.progress=Math.min(1,Math.round((state.progress+.1)*10)/10);state.motionTime+=.3;draw();return;}
   if(name==='reset'){stop();state=initialState(type);paused=true;controls.innerHTML=controlsFor(type,state,id);draw();return;}
   if(name==='record'){notebook.record(`${lesson.title} — ${labelFor(type,state.mode)}`,experimentReadings(type,state));status.textContent='سُجلت الحالة في دفتر هذا الدرس.';return;}
 
  }
  host.addEventListener('click',event=>{const b=event.target.closest('[data-act]');if(b){action(b.dataset.act);return;}const pos=event.target.closest('[data-position]');if(pos){state.position=Number(pos.dataset.position);state.active=true;state.progress=1;stop();paused=true;controls.innerHTML=controlsFor(type,state,id);draw();scene.querySelector(`[data-position="${state.position}"]`)?.focus();}},{signal:abort.signal});
  host.addEventListener('input',event=>{const key=event.target.dataset.field;if(!key||event.target.type!=='range')return;state[key]=Number(event.target.value);const output=event.target.closest('.control-field').querySelector('output');if(output)output.textContent=event.target.value;stop();paused=true;state.active=false;state.progress=0;draw();},{signal:abort.signal});
- host.addEventListener('change',event=>{const key=event.target.dataset.field;if(!key||event.target.type==='range')return;state[key]=['n','stage','position','amount','alkali'].includes(key)?Number(event.target.value):event.target.value;if(key==='mode'){state.stage=1;state.condition='correct';}stop();paused=true;state.active=false;state.progress=0;controls.innerHTML=controlsFor(type,state,id);controls.querySelector(`[data-field="${key}"]`)?.focus();draw();},{signal:abort.signal});
+ host.addEventListener('change',event=>{const key=event.target.dataset.field;if(!key||event.target.type==='range')return;state[key]=key==='cooling'?event.target.checked:['n','stage','position','amount','waterRatio','alkali'].includes(key)?Number(event.target.value):event.target.value;if(key==='mode'){state.stage=1;state.condition='correct';}stop();paused=true;state.active=false;state.progress=0;controls.innerHTML=controlsFor(type,state,id);controls.querySelector(`[data-field="${key}"]`)?.focus();draw();},{signal:abort.signal});
  host.addEventListener('keydown',event=>{const pos=event.target.closest('[data-position]');if(pos&&['Enter',' '].includes(event.key)){event.preventDefault();pos.dispatchEvent(new MouseEvent('click',{bubbles:true}));return;}if(event.target!==viewport)return;const name=event.code==='Space'?'pause':event.code==='ArrowRight'?'step':event.code==='KeyR'?'reset':null;if(name){event.preventDefault();action(name);}},{signal:abort.signal});
- const motionChange=()=>{if(media.matches){stop();paused=true;if(state.active)state.progress=1;draw();}};media.addEventListener?.('change',motionChange);
+ const motionChange=()=>{if(media.matches){stop();paused=true;if(state.active)state.progress=1;}draw();};media.addEventListener?.('change',motionChange);
  controls.innerHTML=controlsFor(type,state,id);draw();
- return()=>{alive=false;stop();abort.abort();media.removeEventListener?.('change',motionChange);notebook.destroy();host.classList.remove('c5-lab');};
+ return()=>{alive=false;stop();dropRefluxBench();dropMethaneBench();dropElementBench();dropEthyneBench();dropDistillationBench();abort.abort();media.removeEventListener?.('change',motionChange);notebook.destroy();host.classList.remove('c5-lab');};
 }
