@@ -28,7 +28,7 @@ after(async () => {
   await exited;
 });
 test('preview serves only public assets with correct MIME and no sniffing', async () => {
-  for (const [url,mime] of [['/','text/html'],['/src/labs/kit.js','text/javascript'],['/styles.css','text/css'],['/vendor/fonts/Tajawal-Regular.ttf','font/ttf']]) {
+  for (const [url,mime] of [['/','text/html'],['/src/labs/kit.js','text/javascript'],['/styles.css','text/css'],['/vendor/fonts/Tajawal-Regular.ttf','font/ttf'],['/src/audio/drop.mp3','audio/mpeg'],['/src/audio/burner-loop.wav','audio/wav']]) {
     const response = await fetch(base+url);
     assert.equal(response.status,200,url);
     assert.ok(response.headers.get('content-type').startsWith(mime),url);

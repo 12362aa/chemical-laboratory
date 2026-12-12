@@ -199,6 +199,7 @@ export function mountIronScene(canvas) {
     canvas.dataset.precipitateFraction = s.precipitateFraction.toFixed(3); canvas.dataset.protectiveLayer = String(s.protectiveLayer); canvas.dataset.scratched = String(s.scratched);
     canvas.dataset.inletGas = s.inlet; canvas.dataset.outletGas = s.gas; canvas.dataset.inletFlow = String(s.inletFlow); canvas.dataset.gasFlow = String(s.gasFlow);
     canvas.dataset.frame = s.time.toFixed(3); canvas.dataset.productFraction = s.fraction.toFixed(3);
+    canvas.dataset.heated=String(s.heated);
     scene.background = new THREE.Color(document.documentElement.dataset.theme === 'dark' ? '#1e2d32' : '#dce6e2');
     renderer.render(scene, camera); return true;
   }

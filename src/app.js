@@ -2,6 +2,7 @@ import {chapters, lessons, curriculumErrors} from './data/curriculum.js';
 import {escapeHTML, chemHTML} from './labs/kit.js';
 import {mountStudy} from './study.js';
 import {chemistryHeroArt} from './identity.js';
+import {mountLabAudio} from './lab-audio.js';
 
 const main = document.getElementById('main-content');
 const nf = new Intl.NumberFormat('ar-EG');
@@ -86,7 +87,13 @@ async function lessonPage(chapter, lesson, ownGeneration) {
     labHost.replaceChildren();
     const cleanup = await module.mountLab(labHost, lesson);
     if (generation !== ownGeneration) {if (typeof cleanup === 'function') cleanup(); return;}
-    if (typeof cleanup === 'function') cleanups.push(cleanup);
+    let disposeAudio = () => {};
+    try {disposeAudio = mountLabAudio(labHost, {lesson, chapter});}
+    catch { /* Optional audio must not hide a working apparatus. */ }
+    cleanups.push(() => {
+      try {disposeAudio();}
+      finally {if (typeof cleanup === 'function') cleanup();}
+    });
     mountLabViewTools(labHost);
   } catch {
     if (generation === ownGeneration) labHost.innerHTML = '<div class="status-card lab-error" role="status"><strong>لم يكتمل تحميل المعمل.</strong><p>تأكد من الاتصال ومن اكتمال ملفات هذه التجربة، ثم أعد تحميل الصفحة. الشرح المتاح لا يعني أن المعمل اشتغل بنجاح.</p><button type="button" class="secondary" data-reload>أعد تحميل التجربة</button></div>';

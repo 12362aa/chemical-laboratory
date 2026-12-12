@@ -1,18 +1,7 @@
 import * as THREE from '../../vendor/three/build/three.module.min.js';
 
-const clamp=value=>Math.max(0,Math.min(1,Number.isFinite(value)?value:0));
-export function distillationFrameFromState(state={}){
- const progress=state.active?clamp(state.progress):0;
- const heated=Boolean(state.active&&progress>.025);
- const cooling=state.cooling!==false;
- const vapor=heated&&progress<1?clamp((progress-.08)/.3):0;
- const collection=cooling?clamp((progress-.38)/.62):0;
- const converted=clamp((progress-.45)/.42);
- const permanganate=state.condition==='permanganate';
- const start=permanganate?new THREE.Color('#784aa0'):new THREE.Color('#c48035');
- const finish=permanganate?new THREE.Color('#b0c7cc'):new THREE.Color('#578764');
- return {progress,heated,vapor,cooling,collection,converted,condition:permanganate?'permanganate':'dichromate',color:'#'+start.lerp(finish,converted).getHexString(),time:Number.isFinite(state.motionTime)?Math.max(0,state.motionTime):0};
-}
+import {distillationFrameFromState} from './chapter5-distillation-state.js';
+export {distillationFrameFromState} from './chapter5-distillation-state.js';
 
 /** A local teaching model; the distillation products and movement are symbolic, not a yield or a measured rate. */
 export function mountDistillationBench(canvas,onContextLost=()=>{}){

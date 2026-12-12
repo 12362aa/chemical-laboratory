@@ -26,6 +26,26 @@ export function limewaterCloudiness({added, isGasSetup, cleared, response}) {
   return cleared ? 1 - extent : extent;
 }
 
+/** Display timing only: no reaction rate, concentration or measured quantity. */
+export function qualitativeVisualState(frame={}) {
+  const added=Boolean(frame.added),phase=Math.max(0,Math.min(1,Number(frame.phase)||0));
+  const response=added?Math.max(0,Math.min(1,(phase-.18)/.82)):0;
+  return {added,phase,response,
+    drop:added&&Boolean(frame.delivering)&&phase<.22,
+    bubbles:added&&Boolean(frame.gas)&&response>0,
+    detector:Boolean(frame.detector),detectorFraction:response,
+    ring:added&&Boolean(frame.ringTest)&&(frame.ring?response:1-response)>.001,
+    ringOpacity:added&&frame.ringTest?(frame.ring?response:1-response):0,
+    light:added&&Boolean(frame.light),
+    heater:added&&Boolean(frame.heating),
+    fadedFraction:added&&frame.fade?response:0,
+    solidFraction:!added||!frame.precipitate?0:frame.dissolving?1-response:frame.seededPrecipitate?1:response,
+    // Coordinates are relative to the unchanged test-tube group. Gas bubbles,
+    // suspended sulfur and the brown-ring interface stay within this liquid.
+    liquidBottom:.2,liquidTop:.88,ringHeight:.69,
+  };
+}
+
 /**
  * A reusable teaching apparatus for the chapter's qualitative bench tests.
  * The frame is driven by the same sample/reagent result already used by the SVG
@@ -119,7 +139,7 @@ export function mountQualitativeScene(container) {
   tube.add(rim);
   const liquidMaterial = new THREE.MeshPhysicalMaterial({
     color: '#c7dce2', roughness: .12, transmission: .35, thickness: .12,
-    transparent: true, opacity: .76, clearcoat: .9,
+    transparent: true, opacity: .76, clearcoat: .9, depthWrite: false,
   });
   const liquid = new THREE.Mesh(makeLiquidGeometry(.68), liquidMaterial);
   liquid.position.y = .47;
@@ -134,6 +154,30 @@ export function mountQualitativeScene(container) {
   add(stopper, new THREE.CylinderGeometry(.22, .255, .19, 32), rubber, [0, 2.2, 0]);
   add(stopper, new THREE.CylinderGeometry(.035, .045, .21, 18), steel, [.15, 2.3, 0]);
   const detectorPaper = add(scene, new THREE.BoxGeometry(.42, .075, .012), material('#f3efe5', 0, .85), [1.04, 2.52, -.12]);
+  const ammoniaRod=add(scene,new THREE.CylinderGeometry(.023,.023,.83,16),glassEdge,[.78,2.83,-.12]);
+  ammoniaRod.rotation.z=-1.08;
+  // The liquid is transmissive, so Three renders it before transparent objects.
+  // It must not write depth in front of this internal colour cue. Keep the cue
+  // inside the tube's .23 inner radius and draw it after the transparent layers;
+  // the former .274 outer radius intersected the glass wall. Basic colour avoids
+  // the very small brown interface being washed grey by the bright bench lights.
+  const brownRingMaterial=new THREE.MeshBasicMaterial({
+    color:'#885334',transparent:true,opacity:0,depthWrite:false,toneMapped:false,
+  });
+  const brownRing=new THREE.Mesh(new THREE.TorusGeometry(.209,.018,12,48),brownRingMaterial);
+  brownRing.rotation.x=Math.PI/2;brownRing.scale.z=1.6;
+  brownRing.position.y=.69;brownRing.renderOrder=3;tube.add(brownRing);
+  const ringLowerMaterial=new THREE.MeshPhysicalMaterial({color:'#d5d0c5',transparent:true,opacity:.3,roughness:.16,depthWrite:false});
+  const ringLower=new THREE.Mesh(new THREE.CylinderGeometry(.255,.255,.48,32),ringLowerMaterial);ringLower.position.y=.45;tube.add(ringLower);
+  ringLower.renderOrder=2;
+  const lightBeamMaterial=new THREE.MeshBasicMaterial({color:'#ffe7a0',transparent:true,opacity:.12,depthWrite:false,side:THREE.DoubleSide});
+  const lightBeam=add(scene,new THREE.ConeGeometry(.3,1.45,32,1,true),lightBeamMaterial,[1.14,1.18,0]);lightBeam.rotation.z=Math.PI/2;
+  const lamp=add(scene,new THREE.CylinderGeometry(.17,.21,.3,24),steel,[1.94,1.18,0]);lamp.rotation.z=Math.PI/2;
+  const lampLens=add(scene,new THREE.CircleGeometry(.16,28),new THREE.MeshBasicMaterial({color:'#fff0b4'}),[1.78,1.18,0]);lampLens.rotation.y=-Math.PI/2;
+  const copperPieces=new THREE.Group();tube.add(copperPieces);
+  for(let i=0;i<5;i++)add(copperPieces,new THREE.BoxGeometry(.08,.025,.026),material('#ae6e43',.7,.35),[(i%3-1)*.1,.15+Math.floor(i/3)*.03,.03*(i%2)]).rotation.z=i*.7;
+  const vaporMaterial=new THREE.MeshBasicMaterial({color:'#e2edf0',transparent:true,opacity:.25,depthWrite:false});
+  const vapors=Array.from({length:16},()=>add(scene,new THREE.SphereGeometry(.1,14,10),vaporMaterial.clone()));
 
   const precipitate = new THREE.Group();
   tube.add(precipitate);
@@ -242,54 +286,62 @@ export function mountQualitativeScene(container) {
 
   let disposed = false;
   function render(frame) {
-    if (disposed) return false;
-    const added = Boolean(frame.added);
-    const phase = Math.max(0, Math.min(1, Number(frame.phase) || 0));
+    if (disposed||context.isContextLost()) return false;
+    const visual=qualitativeVisualState(frame),{added,phase,response}=visual;
     const clock = Number(frame.clock) || 0;
-    const response = added ? Math.max(0, Math.min(1, (phase - .18) / .82)) : 0;
     const isFlame = Boolean(frame.flame);
     const isGasSetup = Boolean(frame.gasClears);
     const reagentColor = normalizedColor(frame.reagentColor);
     const productColor = normalizedColor(frame.productColor, reagentColor);
 
     liquidMaterial.color.set(added && frame.fade ? reagentColor : '#cfdee2');
-    liquid.scale.y = Math.max(.12, .36 + (added && frame.fade ? response * .18 : 0));
-    liquid.position.y = .2 + liquid.scale.y * .5;
-    meniscus.position.y = .2 + liquid.scale.y;
-    const solidAmount = frame.dissolving ? 1 - response : response;
+    if(frame.fade)liquidMaterial.color.lerp(new THREE.Color('#cfdee2'),visual.fadedFraction);
+    liquid.scale.y = 1;
+    liquid.position.y = (visual.liquidBottom+visual.liquidTop)/2;
+    meniscus.position.y = visual.liquidTop;
+    const solidAmount = visual.solidFraction;
     support.visible = !isFlame;
     tube.visible = !isFlame;
-    stopper.visible = Boolean(added && frame.closed && !isFlame);
-    detectorPaper.visible = Boolean(added && frame.detector && response > 0);
-    if (detectorPaper.visible) detectorPaper.material.color.set(normalizedColor(frame.detectorColor, '#718d58'));
+    stopper.visible = Boolean(added && response>0 && frame.closed && !isFlame);
+    detectorPaper.visible = visual.detector;
+    if (detectorPaper.visible) detectorPaper.material.color.set(normalizedColor(frame.detectorInitialColor,'#e9e5d8')).lerp(new THREE.Color(normalizedColor(frame.detectorColor,'#718d58')),response);
+    ammoniaRod.visible=Boolean(frame.chlorideCloud);
+    brownRing.visible=visual.ring;brownRing.material.opacity=visual.ringOpacity;brownRing.position.y=visual.ringHeight;
+    ringLower.visible=added&&Boolean(frame.ringTest);ringLower.material.opacity=.35*visual.ringOpacity;
+    lamp.visible=lampLens.visible=lightBeam.visible=visual.light;
+    copperPieces.visible=added&&Boolean(frame.copper)&&response>0;
+    const changedSolid=new THREE.Color(productColor);
+    if(/^#[\da-f]{6}$/i.test(frame.initialColor||''))changedSolid.set(frame.initialColor).lerp(new THREE.Color(productColor),response);
     precipitate.visible = Boolean(added && frame.precipitate && !frame.sulfurSuspension && solidAmount > .025);
     precipitate.children.forEach((grain, i) => {
       const target = added && frame.precipitate ? Math.max(0, Math.min(1, solidAmount * 1.8 - i / 42)) : 0;
       grain.visible = target > .025;
       grain.scale.setScalar(Math.max(.001, target));
-      grain.material.color.set(productColor);
+      grain.material.color.copy(changedSolid);
     });
     suspension.visible = Boolean(added && frame.sulfurSuspension && response > 0);
     suspension.children.forEach((fleck, i) => {
       const age = (clock * .16 + i / suspension.children.length) % 1;
       fleck.visible = suspension.visible && age < response;
-      fleck.position.y = .3 + age * .68;
+      fleck.position.y = visual.liquidBottom+.07+age*(visual.liquidTop-visual.liquidBottom-.13);
       fleck.position.x = Math.sin(i * 2.3 + clock * .42) * (.05 + (i % 4) * .025);
       fleck.position.z = Math.cos(i * 1.8 + clock * .3) * (.055 + (i % 3) * .02);
     });
-    const bubblesOn = added && Boolean(frame.gas);
+    const bubblesOn = visual.bubbles;
     bubbles.forEach((bubble, i) => {
       bubble.visible = bubblesOn;
       const age = (clock * .34 + i / bubbles.length) % 1;
-      bubble.position.set(Math.sin(i * 2.13 + age * 5) * .13, .24 + age * 1.35, Math.cos(i * 1.3) * .12);
+      bubble.position.set(Math.sin(i * 2.13 + age * 5) * .13, visual.liquidBottom+.04+age*(visual.liquidTop-visual.liquidBottom-.08), Math.cos(i * 1.3) * .12);
       bubble.scale.setScalar(.35 + age * .75);
     });
 
-    pipette.position.y = added && phase < .3 ? -.38 * (phase / .3) : 0;
-    fallingDrop.visible = added && phase < .45;
+    pipette.visible=!isFlame&&(!added||visual.drop);
+    pipette.position.x=frame.ringTest?.18:0;
+    pipette.position.y = visual.drop && phase < .3 ? -.38 * (phase / .3) : 0;
+    fallingDrop.visible = visual.drop;
     if (fallingDrop.visible) {
-      const age = Math.min(1, phase / .45);
-      fallingDrop.position.y = 2.36 - age * 1.25;
+      const age = Math.min(1, phase / .22);
+      fallingDrop.position.y = 2.36 - age * (2.36-tube.position.y-visual.liquidTop);
       fallingDrop.scale.setScalar(1 - age * .45);
     }
     const flameColor = normalizedColor(frame.flameColor, '#c65d42');
@@ -298,11 +350,22 @@ export function mountQualitativeScene(container) {
     salt.material.color.set(added && response > .1 ? flameColor : '#f2efe7');
     wireLoop.visible = isFlame;
     wireLoop.position.x = added ? .07 * Math.sin(response * Math.PI * .5) : 0;
-    flame.visible = isFlame && added && response > 0;
+    wireLoop.position.y = added ? -.18 * response : 0;
+    flame.visible = (isFlame && added && response > 0)||visual.heater;
+    flame.position.x=visual.heater?tubeX:1.24;
     flame.scale.y = flame.visible ? response * (.9 + Math.sin(clock * 11) * .08) : .001;
     flame.position.y = .54 + Math.sin(clock * 13) * .035;
     flameGlow.intensity = flame.visible ? 1.25 * response : 0;
-    burner.visible = isFlame;
+    flameGlow.position.x=flame.position.x;
+    burner.visible = isFlame||visual.heater;burner.position.x=visual.heater?tubeX-1.24:0;
+    if(visual.heater){flameMaterial.color.set('#90d7f2');flameMaterial.emissive.set('#2588c5');}
+    vapors.forEach((vapor,i)=>{
+      vapor.visible=added&&response>.22&&(Boolean(frame.gas)||Boolean(frame.chlorideCloud))&&!isGasSetup&&i<(frame.copper?16:9);
+      const age=(clock*.27+i/11)%1;
+      vapor.position.set(tubeX+age*.95,2.64+age*.65,-.12+Math.sin(i*2.4+age*9)*.08);
+      vapor.scale.setScalar(.25+age*.9);vapor.material.opacity=Math.sin(age*Math.PI)*(frame.copper?.52:.29);
+      vapor.material.color.set(normalizedColor(frame.gasColor,frame.chlorideCloud?'#f2f1e8':'#e2edf0'));
+    });
 
     hose.visible = isGasSetup;
     receiver.visible = isGasSetup;
@@ -326,6 +389,19 @@ export function mountQualitativeScene(container) {
       bubble.visible = added && isGasSetup && Boolean(frame.gas);
       const age = (clock * .31 + i / receiverBubbles.length) % 1;
       bubble.position.set(Math.sin(i * 2.2) * .12, .2 + age * .48, Math.cos(i) * .1);
+    });
+
+    // Expose the rendered device state, as the other apparatus scenes do, for
+    // integration checks and diagnostics (these are display fractions, not data).
+    Object.assign(canvas.dataset,{
+      ring:String(brownRing.visible),ringOpacity:brownRing.material.opacity.toFixed(3),
+      detector:String(detectorPaper.visible),detectorColor:detectorPaper.material.color.getHexString(),
+      precipitate:String(precipitate.visible),solidFraction:solidAmount.toFixed(3),
+      sulfur:String(suspension.visible),bubbles:String(bubblesOn),
+      closed:String(stopper.visible),light:String(lamp.visible),copper:String(copperPieces.visible),
+      flame:String(flame.visible),flameColor:flameMaterial.color.getHexString(),
+      liquidColor:liquidMaterial.color.getHexString(),drop:String(fallingDrop.visible),
+      clouding:clouding.toFixed(3),phase:phase.toFixed(3),frame:clock.toFixed(3),
     });
 
     const width = Math.max(1, canvas.clientWidth);

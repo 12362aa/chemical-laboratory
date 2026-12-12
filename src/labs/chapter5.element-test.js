@@ -111,7 +111,7 @@ export function mountElementTestBench(canvas) {
     const evidence=elementTestObservations(frame);
     const p=evidence.progress,t=Number(frame.time)||0,active=evidence.active;
     const heating=active&&p<1;
-    flame.visible=heating; flame.scale.y=heating?.9+.1*Math.sin(t*5):.01;
+    flame.visible=heating; canvas.dataset.heating=String(flame.visible); flame.scale.y=heating?.9+.1*Math.sin(t*5):.01;
     for(const {particle,threshold} of grains){
       const reduced=THREE.MathUtils.clamp((p-threshold)/.22,0,1);
       particle.material.color.set('#353b3d').lerp(new THREE.Color('#a45f3b'),reduced);

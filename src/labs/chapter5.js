@@ -1,3 +1,5 @@
+import {distillationFrameFromState} from './chapter5-distillation-state.js';
+export {distillationFrameFromState} from './chapter5-distillation-state.js';
 import { escapeHTML as h, chemHTML, createNotebook } from './kit.js';
 import { hydrocarbonFormula, methaneChlorination, fermentation, sodiumHydrogen, saponification, esterStoichiometry, calciumCarbideHydrolysis, oxidationProduct, dehydrationProduct, directorPositions, acidGas, polymerDegree } from '../chemistry/chapter5.js';
 
@@ -61,19 +63,6 @@ export function plainChem(value) {
 const number = n => Number(n.toFixed(3)).toLocaleString('ar-EG');
 const labelFor = (t,m) => experimentOptions[t]?.find(x=>x[0]===m)?.[1] || m;
 export function initialState(type) { return {mode:experimentOptions[type]?.[0]?.[0] || '', n:type==='organic-cycloalkane'?3:5, amount:0.2, waterRatio:2, alkali:0.6, stage:1, position:2, condition:'correct', active:false, progress:0, motionTime:0, cooling:true}; }
-const mixHex=(a,b,p)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)+(parseInt(b.slice(i,i+2),16)-parseInt(a.slice(i,i+2),16))*p).toString(16).padStart(2,'0')).join('');
-export function distillationFrameFromState(state={}) {
- const progress=state.active?Math.max(0,Math.min(1,Number.isFinite(state.progress)?state.progress:0)):0;
- const heated=Boolean(state.active&&progress>.025),cooling=state.cooling!==false;
- // Oxidation completes before the aldehyde vapor traverses the delivery tube;
- // collection starts only after that vapor has reached the cooled condenser.
- const converted=heated?Math.max(0,Math.min(1,(progress-.025)/.275)):0;
- const vapor=heated?Math.max(0,Math.min(1,(progress-.30)/.32)):0;
- const collection=cooling?Math.max(0,Math.min(1,(progress-.62)/.38)):0;
- const permanganate=state.condition==='permanganate';
- const start=permanganate?'#784aa0':'#c48035',finish=permanganate?'#b0c7cc':'#578764';
- return{progress,heated,cooling,converted,vapor,collection,aldehydeFormed:converted>=1,condition:permanganate?'permanganate':'dichromate',color:mixHex(start,finish,converted),time:Number.isFinite(state.motionTime)?Math.max(0,state.motionTime):0};
-}
 // Conversion is finite. Apparatus motion has its own clock, so pausing and
 // resuming never replaces the final products with reactants.
 export function advanceExperimentFrame(state, elapsedMs) {
@@ -164,7 +153,7 @@ function bond(a,b,order=1,color='currentColor') {
 function graph(points,edges,labels=[],colors=[]) {
  const cx=points.length?points.reduce((sum,p)=>sum+p[0],0)/points.length:360,cy=points.length?points.reduce((sum,p)=>sum+p[1],0)/points.length:195;
  const angle=motionFrame.active?Math.sin(motionFrame.clock*.7)*1.8:0;
- return `<g data-c5-live-model transform="rotate(${angle} ${cx} ${cy})">${edges.map(([a,b,o=1])=>bond(points[a],points[b],o)).join('')+points.map(([x,y],i)=>atom(x,y,labels[i]||'C',colors[i]||'#674d8c')).join('')}</g>`;
+ return `<g data-c5-live-model="" transform="rotate(${angle} ${cx} ${cy})">${edges.map(([a,b,o=1])=>bond(points[a],points[b],o)).join('')+points.map(([x,y],i)=>atom(x,y,labels[i]||'C',colors[i]||'#674d8c')).join('')}</g>`;
 }
 function liveModel(body,cx=360,cy=195){const angle=motionFrame.active?Math.sin(motionFrame.clock*.6)*1.8:0;return `<g class="c5-coherent-model" transform="rotate(${angle} ${cx} ${cy})">${body}</g>`;}
 function ring(cx,cy,r=75,{aromatic=true,attachments={},numbered=false,highlight=[],sat=false,fixed=false}={}) {
@@ -500,19 +489,19 @@ function distillationScene(s,p,{caption='التقطير',product='ناتج',sour
   +T(503,78,source,18)+T(503,144,'يصعد البخار داخل الأنبوبة الوسطى',19)
   +T(503,201,s.cooling?'تعود القطرات إلى المزيج':'التبريد متوقف؛ لا يظهر رجوع قطرات',18)
   +T(503,274,product,24);
- const color=oxidation?oxidizingSolution(s,p):'#c8dce5',cooling=s.cooling!==false,collection=s.active&&cooling?p:0;
+ const frame=s.mode==='distil'?distillationFrameFromState(s):null,color=frame?frame.color:oxidation?oxidizingSolution(s,p):'#c8dce5',cooling=s.cooling!==false,collection=frame?frame.collection*.62:s.active&&cooling?Math.max(0,p-.38):0;
  let out=support(81,169,99)+box(50,245,255,63,'#9abccd','fill-opacity=".25" stroke="#7496a4" stroke-width="2"')+flask(177,202,color)+heat(177,333,s.active,p)+T(177,80,source,17)+T(360,30,caption,20);
   out+=stopper(177,115)+glassPipe('M177,121V96H305L542,202V226')+`<path d="M323,82 L535,176 L521,207 L309,113 Z" fill="#9bc8d8" fill-opacity=".34" stroke="#7892a3" stroke-width="2"/>`+glassPipe('M337,89V57 M510,202V230')+T(422,62,'مكثف مائل',17)+T(591,223,'ماء داخل',14)+T(330,50,'خارج',13);
   if(cooling)out+=stream([[510,230],[510,194],[328,101],[337,89],[337,57]],p||.001,'#4d9fcd',8,true);
   const vaporRoute=[[177,121],[177,98],[305,98],[542,202],[542,221]];
-  out+=stream(vaporRoute,p,'#e0c19e',5);
+  if(!frame||frame.vapor>0)out+=stream(vaporRoute,frame?Math.min(p,.999):p,'#e0c19e',5);
   if(gas){out+=tube(530,210,'#c8dfe9',.55)+bubbles(539,343,25,65,p)+T(566,366,product,18);}
-  else {out+=flask(553,270,'#c1dbe8',Math.max(0,collection-.38)*.85)+(collection>.38&&p<1?drop(543,216,p):'')+T(554,364,product,18,'direction="ltr"');}
+  else {out+=flask(553,270,'#c1dbe8',collection*.85)+(collection>0&&p<1?drop(543,216,p):'')+T(554,364,product,18,'direction="ltr"');}
  if(s.active)out+=bubbles(145,244,65,35,p||.001,'#e8f5ff',8,true);
- return `<g data-distillation-cooling="${cooling}" data-distillation-collection="${Math.max(0,collection-.38).toFixed(4)}">${out}</g>`;
+ return `<g data-distillation-cooling="${cooling}" data-distillation-collection="${(frame?frame.collection:collection).toFixed(4)}">${out}</g>`;
 }
 function distillationMobileScene(s,p){
- const color=oxidizingSolution(s,p),waterOn=s.active&&p>.04,cooling=s.cooling!==false,collection=s.active&&cooling?p:0;
+ const frame=distillationFrameFromState(s),color=frame.color,waterOn=frame.heated,cooling=frame.cooling,collection=frame.collection*.62;
  let out=T(180,24,'أكسدة الإيثانول ثم تقطير الإيثانال',18);
  out+=`<path d="M20 346H340V361H20Z" fill="url(#c5-metal)" stroke="#617b89"/><path d="M36 281H153V328H36Z" fill="#8cbccd" fill-opacity=".22" stroke="#7896a3" stroke-width="3"/><path d="M42 298q53 9 105 0v27H42Z" fill="#99cedd" fill-opacity=".38"/>`;
  out+=support(52,184,91)+`<path d="M47 160V125Q47 119 54 119H94Q101 119 101 126V160Q101 198 75 213Q47 198 47 160Z" fill="url(#c5-glass)" stroke="#8099a5" stroke-width="3"/><path d="M51 171Q75 164 97 171V188Q75 207 51 188Z" fill="${color}" fill-opacity=".74"/><ellipse cx="75" cy="171" rx="23" ry="4" fill="${color}" fill-opacity=".65"/><path d="M61 119V92H89V119" fill="url(#c5-glass)" stroke="#8099a5" stroke-width="3"/><path d="M62 95H88L85 107H65Z" fill="#8b7466"/>`;
@@ -522,18 +511,18 @@ function distillationMobileScene(s,p){
  if(cooling)out+=stream([[277,220],[277,174],[265,175],[188,128],[111,83],[110,75],[110,48]],p||.001,'#51a4d1',8,true);
  out+=`<path d="M279 211V229H302V245" fill="none" stroke="#7892a3" stroke-width="8" stroke-linecap="round"/><path d="M279 211V229H302V245" fill="none" stroke="#e4f5f8" stroke-width="4"/>`;
  out+=`<path d="M280 230Q280 215 302 215Q324 215 324 230V258Q324 276 302 276Q280 276 280 258Z" fill="url(#c5-glass)" stroke="#8296a6" stroke-width="3"/>`;
- if(collection>.38)out+=`<path d="M285 ${265-38*Math.max(0,collection-.38)}Q302 ${271-38*Math.max(0,collection-.38)} 319 ${265-38*Math.max(0,collection-.38)}V258Q319 272 302 272Q285 272 285 258Z" fill="#badde6" fill-opacity=".68"/>`;
+ if(collection>0)out+=`<path d="M285 ${265-38*collection}Q302 ${271-38*collection} 319 ${265-38*collection}V258Q319 272 302 272Q285 272 285 258Z" fill="#badde6" fill-opacity=".68"/>`;
  out+=`<path d="M288 231V258M316 234V256" stroke="#fff" stroke-opacity=".68" stroke-width="3"/>`;
- if(waterOn)out+=stream([[75,92],[75,74],[116,74],[190,119],[260,164],[279,205]],p,'#d2b893',6);
+ if(frame.vapor>0)out+=stream([[75,92],[75,74],[116,74],[190,119],[260,164],[279,205]],p,'#d2b893',6);
  out+=T(75,229,'دورق داخل حمام مائي',14)+T(194,43,'مكثف وماء تبريد مستقل',14)+T(302,298,'جامع الإيثانال',14);
  // A portrait molecular window stays below the apparatus instead of shrinking beside it.
  out+=`<rect x="14" y="382" width="332" height="244" rx="13" fill="var(--c5-panel)" stroke="#9daab5"/>`+T(180,407,'داخل الجزيء: تتغير الرابطة',17);
- const done=p>.55,pts=[[100,506],[180,506],[260,506]],labels=['CH3',done?'CH':'CH2',done?'O':'OH'],edges=done?[[0,1],[1,2,2]]:[[0,1],[1,2]];
+ const done=frame.aldehydeFormed,pts=[[100,506],[180,506],[260,506]],labels=['CH3',done?'CH':'CH2',done?'O':'OH'],edges=done?[[0,1],[1,2,2]]:[[0,1],[1,2]];
  out+=graph(pts,edges,labels,['#674d8c','#674d8c','#b85364'])+T(180,570,done?'يتكون CH3CHO ويغادر مع البخار':'[O] مكافئ أكسدة؛ لا ذرة حرة في الزجاجة',14)+T(180,600,'الحركة والكمية رمزيتان وليستا مردودًا مقيسًا',13);
- return `<g data-distillation-cooling="${cooling}" data-distillation-collection="${Math.max(0,collection-.38).toFixed(4)}">${out}</g>`;
+ return `<g data-distillation-cooling="${cooling}" data-distillation-collection="${(frame?frame.collection:collection).toFixed(4)}">${out}</g>`;
 }
 function oxidationBondScene(s,p) {
- const done=p>.55,primary=['distil','reflux'].includes(s.mode),secondary=s.mode==='secondary',tertiary=s.mode==='tertiary';let pts=[],edges=[],labels=[];
+ const done=s.mode==='distil'?distillationFrameFromState(s).aldehydeFormed:p>.55,primary=['distil','reflux'].includes(s.mode),secondary=s.mode==='secondary',tertiary=s.mode==='tertiary';let pts=[],edges=[],labels=[];
  if(primary&&done&&s.mode==='reflux'){pts=[[205,525],[345,525],[345,460],[490,525]];edges=[[0,1],[1,2,2],[1,3]];labels=['CH3','C','O','OH'];}
  else if(primary){pts=[[205,525],[345,525],[490,525]];edges=[[0,1],[1,2,done?2:1]];labels=['CH3',done?'CH':'CH2',done?'O':'OH'];}
  else if(secondary){pts=[[205,525],[345,525],[490,525],[345,460]];edges=[[0,1],[1,2],[1,3,done?2:1]];labels=['CH3',done?'C':'CH','CH3',done?'O':'OH'];}
@@ -763,8 +752,8 @@ function esterificationMolecules(s,p) {
 function saponificationScene(s,p) {
  const water=s.mode==='water',salt=s.mode==='potassium'?'K':'Na',frame=saponificationFrameFromState(s),extent=frame.moleculeProgress;
  let out=T(360,30,'جزيء ممثل من الجزء المتفاعل؛ وكمية الدهن الباقية',19);
- out+=`<g data-saponification-state data-reacted="${frame.reacted.toFixed(6)}" data-remaining-fat="${frame.remainingFat.toFixed(6)}" data-soap="${frame.soap.toFixed(6)}"><path d="M525 100V285Q525 299 539 299H631Q645 299 645 285V100" fill="var(--c5-glass)" stroke="#8296a6" stroke-width="3"/>`+box(530,210,110,82,'#a8ccd7','fill-opacity=".4"');
- if(frame.remainingFat>0)out+=box(530,210-52*frame.remainingFraction,110,52*frame.remainingFraction,'#d4bc62',`data-fat-layer data-remaining-moles="${frame.remainingFat.toFixed(6)}" fill-opacity=".8" stroke="#aa8b3c" stroke-width="1.2"`);
+ out+=`<g data-saponification-state="" data-reacted="${frame.reacted.toFixed(6)}" data-remaining-fat="${frame.remainingFat.toFixed(6)}" data-soap="${frame.soap.toFixed(6)}"><path d="M525 100V285Q525 299 539 299H631Q645 299 645 285V100" fill="var(--c5-glass)" stroke="#8296a6" stroke-width="3"/>`+box(530,210,110,82,'#a8ccd7','fill-opacity=".4"');
+ if(frame.remainingFat>0)out+=box(530,210-52*frame.remainingFraction,110,52*frame.remainingFraction,'#d4bc62',`data-fat-layer="" data-remaining-moles="${frame.remainingFat.toFixed(6)}" fill-opacity=".8" stroke="#aa8b3c" stroke-width="1.2"`);
  out+=T(585,89,'باقي الدهن',14)+T(585,321,`${number(frame.remainingFat)} mol`,16,'direction="ltr"')+'</g>'+heat(585,334,s.active,p);
  const baseX=155,glycolY=[115,185,255];
  out+=line(baseX,glycolY[0],baseX,glycolY[2]);
@@ -1009,6 +998,10 @@ export function mountLab(host,lesson) {
    stage.innerHTML='<canvas class="c5-reflux-canvas" role="img" aria-label="جهاز ارتجاع مجسم: دورق وحمام مائي ومكثف ماء، يوضح صعود البخار وعودة القطرات"></canvas>'+photoMarkup+'<div class="c5-reflux-model"></div>';
    const canvas=stage.querySelector('canvas');
    const mounted=mountRefluxBench(canvas);
+   canvas.addEventListener('reflux-render-unavailable',()=>{
+    refluxUnavailable=true;dropRefluxBench();
+    if(alive&&refluxAvailable(type,state.mode))scene.innerHTML=experimentScene(type,state);
+   },{once:true});
    if(!mounted){refluxUnavailable=true;return;}
    scene.replaceChildren(stage);refluxStage=stage;refluxBench=mounted;
    refluxBench.render(refluxFrame(type,state));
@@ -1073,8 +1066,9 @@ export function mountLab(host,lesson) {
   dropDistillationBench();
   if(refluxAvailable(type,state.mode)&&!refluxUnavailable){
    if(refluxBench){
-    refluxBench.render(refluxFrame(type,state));
-    refluxStage.querySelector('.c5-reflux-model').innerHTML=experimentScene(type,state,{moleculesOnly:true});
+    if(!refluxBench.render(refluxFrame(type,state))){
+     refluxUnavailable=true;dropRefluxBench();scene.innerHTML=experimentScene(type,state);
+    }else refluxStage.querySelector('.c5-reflux-model').innerHTML=experimentScene(type,state,{moleculesOnly:true});
    } else {
     scene.innerHTML=experimentScene(type,state);
     if(!refluxLoad)refluxLoad=makeRefluxBench();

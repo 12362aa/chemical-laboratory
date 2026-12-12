@@ -32,7 +32,7 @@ test('التقطير البديل والقراءة لا يجمعان قطرات 
  assert.match(svg,/data-distillation-cooling="false"/);assert.match(svg,/data-distillation-collection="0\.0000"/);
  assert.match(experimentReadings('organic-oxidation-dehydration',state)['داخل المكثف'],/لا تتجمع قطرات دون ماء التبريد/);
  const cooled=experimentScene('organic-oxidation-dehydration',{...state,cooling:true});
- assert.match(cooled,/data-distillation-collection="0\.4200"/);
+ assert.match(cooled,/data-distillation-collection="0\.4737"/);
  assert.doesNotMatch(cooled,/undefined|NaN/);
 });
 
@@ -51,4 +51,19 @@ test('التصبن: الطبقة الباقية تحفظ الدهن عند غي�
  assert.ok(Math.abs(half.remainingFat-.15)<1e-12);
  const idle=saponificationFrameFromState({mode:'sodium',amount:.2,alkali:.6,active:false,progress:1});
  assert.equal(idle.remainingFat,.2);assert.equal(idle.soap,0);
+});
+
+// Source contract: an oxidation product must exist before it can be distilled.
+test('التقطير يوحد الأكسدة ثم انتقال البخار ثم الجمع في3D والبديل والقراءة',()=>{
+ const type='organic-oxidation-dehydration';
+ for(const cooling of [true,false])for(const condition of ['correct','permanganate'])for(const progress of [0,.02,.1,.2,.3,.4,.55,.62,.8,1]){
+  const s={...initialState(type),active:true,progress,cooling,condition};
+  const f=distillationFrameFromState(s),svg=experimentScene(type,s);
+  if(f.converted<1){assert.equal(f.vapor,0);assert.equal(f.collection,0);}
+  if(f.vapor<1)assert.equal(f.collection,0);
+  if(!cooling)assert.equal(f.collection,0);
+  assert.match(svg,new RegExp('data-distillation-collection="'+f.collection.toFixed(4).replace('.','\\.')+'"'));
+  if(progress===.2)assert.match(experimentReadings(type,s)['داخل المكثف'],/لم يبدأ خروج الإيثانال/);
+  if(progress===.4)assert.match(experimentReadings(type,s)['داخل المكثف'],/تكوّن الإيثانال أولًا/);
+ }
 });

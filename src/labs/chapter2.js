@@ -123,14 +123,7 @@ function qualitative(host,lesson,mountScene){
    const scene=mountScene(container);
    return scene&&{render:(s,phase,clock)=>{
     const t=getTest(s),r=result(s),original=qualitativeResult(kind,s.id,s.key);
-    return scene.render({
-     added:s.added,phase,clock,flame:Boolean(t.flame),gas:Boolean(r.gas),cleared:Boolean(r.cleared),
-     gasClears:Boolean(t.excessGasClears),fade:Boolean(r.fade),
-     precipitate:Boolean((r.precipitate&&r.precipitate!=='S')||(original.precipitate&&r.dissolved)),
-     dissolving:Boolean(original.precipitate&&r.dissolved),
-     sulfurSuspension:r.precipitate==='S'||original.precipitate==='S',
-     productColor:r.color||original.color,reagentColor:s.key==='iodine'?'#a86b35':s.key==='permanganate'?'#8750aa':'#d8e5ef',
-    });
+    return scene.render(qualitativeFrameState({state:s,test:t,result:r,original,phase,clock}));
    },dispose:scene.dispose};
   }),
   initial:()=>({id:items[0].id,key:items[0].tests[0].key,added:false,follow:'none'}),
@@ -196,6 +189,29 @@ function qualitative(host,lesson,mountScene){
   readings:s=>{const r=result(s);return{'العينة':`${get(s).name} ${get(s).symbol}`,'الكاشف والشرط':getTest(s).reagent,'المشاهدة الموثقة':r.observation,'المعادلات':r.equations?.join(' ؛ ')||'لا معادلة إضافية لهذا الاختبار الوصفي','الخطوة الإضافية':following(s).find(([v])=>v===s.follow)?.[1]||'لا يوجد'};},
   note:'كل اختيار يمثل كشفًا بعينه من جداول الباب: المادة والكاشف والشرط واللون محددة في القراءة. الزجاج شفاف بتظليل محايد؛ ألوان الرواسب والغازات والكواشف فقط تحمل معنى كيميائيًا. تغيير اختبار التأكيد يعيد تمثيل أثره على عينة مماثلة، ولا يعني عكس تفاعل تم بالفعل. القطرات والجسيمات انتقال بصري رمزي وليست حجومًا أو سرعات مقيسة. لا تُشم الغازات ولا تحضر هذه التجارب منزليًا.'
  });
+}
+/** The renderer receives observations from chemistry; it does not infer reactions. */
+export function qualitativeFrameState({state:s,test:t,result:r,original,phase=1,clock=0}){
+ const added=Boolean(s.added),additional=s.follow!=='none';
+ return {
+  added,phase,clock,flame:Boolean(t.flame),flameColor:t.flame,
+  gas:added&&Boolean(r.gas),gasColor:r.gasColor,
+  cleared:Boolean(r.cleared),gasClears:Boolean(t.excessGasClears),fade:Boolean(r.fade),
+  closed:added&&Boolean(t.excessGasClears),
+  detector:Boolean(t.detector),detectorColor:t.detector,
+  detectorInitialColor:s.id==='sulfite'?'#d88f3b':'#e9e5d8',
+  chlorideCloud:added&&s.id==='chloride'&&s.key==='concentrated',
+  precipitate:Boolean((r.precipitate&&r.precipitate!=='S')||(original.precipitate&&r.dissolved)),
+  dissolving:Boolean(original.precipitate&&r.dissolved),
+  seededPrecipitate:additional&&Boolean(original.precipitate)&&!r.dissolved,
+  sulfurSuspension:r.precipitate==='S'||original.precipitate==='S',
+  productColor:r.color||original.color,initialColor:additional?original.color:r.color,
+  reagentColor:s.key==='iodine'?'#a86b35':s.key==='permanganate'?'#8750aa':'#d8e5ef',
+  ringTest:Boolean(t.ring),ring:Boolean(r.ring),
+  light:added&&s.follow==='light',copper:added&&Boolean(r.copperEnhanced),
+  heating:added&&(s.follow==='heat'||s.key==='heatmagnesium'||s.key==='concentrated'),
+  delivering:!additional||['excess','acid','ammonia','nitric','carbonated'].includes(s.follow),
+ };
 }
 function foundations(host,lesson){
  return labShell(host,lesson,{

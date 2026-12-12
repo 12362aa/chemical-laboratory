@@ -2,6 +2,8 @@ import {readFile, readdir, access} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {LAB_AUDIO_RECORDINGS,LAB_AUDIO_PROFILES} from '../src/lab-audio.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const errors = [];
@@ -147,6 +149,27 @@ for (const match of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
   else await exists(value.slice(2).split(/[?#]/)[0]);
 }
 counts.labTypes = labTypes.size;
-const report = {passed:errors.length === 0,counts,errorCount:errors.length,errors:errors.slice(0,60)};
+let audioAssets = 0;
+try {
+  const manifest = JSON.parse(await readFile(path.join(root,'src/audio/manifest.json'),'utf8'));
+  const seen = new Set();
+  for (const item of manifest.recordings) {
+    if (!/^[a-z0-9-]+\.(?:mp3|wav)$/.test(item.file) || seen.has(item.file)) {fail(`Invalid audio filename: ${item.file}`);continue;}
+    seen.add(item.file);
+    const bytes = await readFile(path.join(root,'src/audio',item.file));
+    if (bytes.length !== item.bytes || createHash('sha256').update(bytes).digest('hex') !== item.sha256) fail(`Audio fingerprint mismatch: ${item.file}`);
+    if (!['Public domain','CC0-1.0'].includes(item.license)) fail(`Unverified audio license: ${item.file}`);
+    if (!item.page && !item.reusedFrom) fail(`Missing audio provenance: ${item.file}`);
+    if (!Object.values(LAB_AUDIO_RECORDINGS).some(url => url.endsWith(`/audio/${item.file}`))) fail(`Unused audio asset: ${item.file}`);
+    audioAssets++;
+  }
+  for (const [id,url] of Object.entries(LAB_AUDIO_RECORDINGS)) if (!seen.has(path.basename(new URL(url).pathname))) fail(`Audio recording not in manifest: ${id}`);
+  for (const name of await readdir(path.join(root,'src/audio'))) if (!seen.has(name) && !['manifest.json','CREDITS.md','AUDIO_MAP.md'].includes(name)) fail(`Unexpected public audio file: ${name}`);
+  const lessons = [];
+  for(let n=1;n<=5;n++) lessons.push(...(await import(pathToFileURL(path.join(root,`src/data/chapter${n}.js`)).href))[`chapter${n}`].lessons);
+  if(Object.keys(LAB_AUDIO_PROFILES).length!==lessons.length) fail('Audio lesson profile count mismatch');
+  for(const lesson of lessons) if(LAB_AUDIO_PROFILES[lesson.id]?.type!==lesson.lab.type) fail(`Missing or stale audio profile: ${lesson.id}`);
+} catch(error) {fail(`Audio asset audit failed: ${error.message}`);}
+const report = {passed:errors.length === 0,counts,audioAssets,errorCount:errors.length,errors:errors.slice(0,60)};
 console.log(JSON.stringify(report,null,2));
 if (errors.length) process.exitCode = 1;
