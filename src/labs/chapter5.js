@@ -1,3 +1,4 @@
+import {publishOperation} from './operation.js';
 import {distillationFrameFromState} from './chapter5-distillation-state.js';
 export {distillationFrameFromState} from './chapter5-distillation-state.js';
 import { escapeHTML as h, chemHTML, createNotebook } from './kit.js';
@@ -1077,7 +1078,12 @@ export function mountLab(host,lesson) {
    dropRefluxBench();scene.innerHTML=experimentScene(type,state);
   }
  }
- function draw(withReadings=true){if(!alive)return;drawScene();const b=host.querySelector('[data-act=pause]');b.disabled=media.matches;b.textContent=media.matches?'الحركة مخفضة':paused?'تشغيل الحركة':'إيقاف الحركة';b.setAttribute('aria-pressed',String(!paused&&!media.matches));host.dataset.motion=paused?'paused':'running';if(withReadings){const result=experimentReadings(type,state);readings.innerHTML=Object.entries(result).map(([k,v])=>`<div class="reading"><span>${h(k)}</span><strong>${chemHTML(v)}</strong></div>`).join('');status.textContent=result['حالة الجهاز']==='لا مادة بداية للتحول'?'لا مادة بداية؛ اختر كمية ثم نفّذ التجربة.':!state.active?'الجهاز جاهز قبل الفعل.':state.progress>=1?'اكتملت خطوات العرض الرمزية؛ أعد التنفيذ للمقارنة.':paused?'الحركة متوقفة؛ النتيجة محفوظة ويمكن التقدم بخطوة.':'راقب انتقال المادة وتغيرها على الجهاز؛ يمكنك إيقافها وفحصها.';}}
+ function draw(withReadings=true){if(!alive)return;drawScene();
+  if(['organic-esterification','organic-ester-hydrolysis','organic-oxidation-dehydration'].includes(type)){
+   const reflux=refluxAvailable(type,state.mode)&&refluxFrame(type,state).heating;
+   publishOperation(host,state.progress,{mode:state.mode,cooling:state.cooling,reflux});
+  }
+  const b=host.querySelector('[data-act=pause]');b.disabled=media.matches;b.textContent=media.matches?'الحركة مخفضة':paused?'تشغيل الحركة':'إيقاف الحركة';b.setAttribute('aria-pressed',String(!paused&&!media.matches));host.dataset.motion=paused?'paused':'running';if(withReadings){const result=experimentReadings(type,state);readings.innerHTML=Object.entries(result).map(([k,v])=>`<div class="reading"><span>${h(k)}</span><strong>${chemHTML(v)}</strong></div>`).join('');status.textContent=result['حالة الجهاز']==='لا مادة بداية للتحول'?'لا مادة بداية؛ اختر كمية ثم نفّذ التجربة.':!state.active?'الجهاز جاهز قبل الفعل.':state.progress>=1?'اكتملت خطوات العرض الرمزية؛ أعد التنفيذ للمقارنة.':paused?'الحركة متوقفة؛ النتيجة محفوظة ويمكن التقدم بخطوة.':'راقب انتقال المادة وتغيرها على الجهاز؛ يمكنك إيقافها وفحصها.';}}
  function stop(){cancelAnimationFrame(raf);raf=0;last=0;}
  function loop(t){if(!alive||paused||!state.active)return;if(!last)last=t;const delta=t-last;if(delta>=40){last=t;state=advanceExperimentFrame(state,delta);const bucket=Math.floor(state.progress*10);draw(bucket!==readoutBucket);readoutBucket=bucket;}raf=requestAnimationFrame(loop);}
  function animate(){stop();if(!paused&&state.active)raf=requestAnimationFrame(loop);}

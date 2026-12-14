@@ -57,7 +57,7 @@ test('صوت الموقد يتبع اللهب الفعلي وإيقاف الحر
 });
 test('المحرك صامت افتراضيًا وكسول ويحتفظ بطبقة التسجيل الحقيقية',async()=>{
  const a=audio();let created=0,loaded=0;const e=createLabAudioEngine({contextFactory:()=>{created++;return a.context;},recordingLoader:async url=>{loaded++;return recording(url);}});
- assert.equal(e.play({kind:'drop'}),false);assert.equal(created,0);assert.equal(loaded,0);await e.setEnabled(true);await flush();assert.equal(created,1);assert.equal(loaded,Object.keys(LAB_AUDIO_RECORDINGS).length);
+ assert.equal(e.play({kind:'drop'}),false);assert.equal(created,0);assert.equal(loaded,0);await e.setEnabled(true);await flush();assert.equal(created,1);assert.equal(loaded,8);
  for(const kind of ['drop','pour','glass','hammer','slide','toggle']){assert.equal(e.play({kind}),true);assert.equal(a.sources.at(-1).playbackRate.value,1);}
  assert.equal(e.play({kind:'atom'}),false);assert.equal(e.play({kind:'drop'}),false);a.sources[0].onended();assert.equal(e.play({kind:'drop'}),true);e.dispose();assert.equal(e.activeSources,0);assert.equal(a.closes,1);assert.ok(a.nodes.every(n=>n.disconnected));
 });
@@ -141,4 +141,57 @@ test('اللهب المخبأ في بديل سابق لا يبقي الصوت ب
 });
 test('reset المتزامن يلغي فعل أداة مؤجلًا إلى microtask',async()=>{
  const h=harness('3-7');h.click(h.button);await flush();h.click(element({'data-action':'water'}));h.click(element({'data-action':'reset'}));await flush();assert.equal(h.calls.played.length,0);h.dispose();
+});
+
+
+import {apparatusCues,lessonRecordings} from '../src/lab-audio.js';
+import {publishOperation} from '../src/labs/operation.js';
+
+test('تغطية ٤٣ درسًا وتحميل مجموعة الدرس الحالي فقط دون الصوت العام',async()=>{
+ const sets=Object.keys(LAB_AUDIO_PROFILES).map(lessonRecordings);
+ assert.equal(sets.filter(list=>list.length).length,43);
+ assert.equal(new Set(sets.flat()).size,126);
+ assert.ok(sets.every(list=>list.length<=19&&list.every(id=>LAB_AUDIO_RECORDINGS[id])));
+ for(const id of ['1-1','1-4','2-6','4-1','5-25']){
+  const urls=[],a=audio(),engine=createLabAudioEngine({profile:profile(id),contextFactory:()=>a.context,recordingLoader:async url=>{urls.push(url);return recording(url);}});
+  assert.equal(urls.length,0);await engine.setEnabled(true);await flush();
+  assert.deepEqual(urls.sort(),lessonRecordings(id).map(key=>LAB_AUDIO_RECORDINGS[key]).sort());
+  engine.dispose();
+ }
+});
+
+test('الفكّان وكسر الخام وتساقط القطع عند عبور الموضع دون تكرار عند التجميد',async()=>{
+ const h=harness('1-4'),advance=element({'data-action':'advance'}),pause=element({'data-action':'pause'});
+ const frame=p=>{publishOperation(h.host,p,{stage:1,route:'prepare'});h.tick();};
+ frame(1);h.click(h.button);await flush();h.click(advance);await flush();frame(0);frame(.11);frame(.11);frame(.28);
+ h.click(pause);h.host.dataset.motion='paused';await flush();frame(.28);
+ assert.deepEqual(h.calls.played.map(a=>a.recording),['jaw-1']);
+ h.click(pause);h.host.dataset.motion='running';await flush();frame(.4);frame(.51);frame(.69);frame(.83);frame(1);
+ assert.deepEqual(h.calls.played.map(a=>a.recording),['jaw-1','fracture-1','rubble-1']);
+ h.click(advance);frame(0);frame(.13);h.click(h.button);await flush();frame(.32);frame(.5);frame(.7);frame(.85);
+ assert.equal(h.calls.played.at(-1).recording,'jaw-2');
+ h.click(h.button);await flush();frame(1);assert.equal(h.calls.played.length,4);
+ h.dispose();
+});
+
+test('الغليان يسبق التقطير وماء التبريد شرط لصوت القطرة ودوائر الجهاز تظل مستقلة',()=>{
+ const type='5-25',reflux={reflux:true,cooling:true};
+ assert.deepEqual(apparatusCues(type,reflux).map(x=>x[1]),['boil','condense','distillate']);
+ assert.deepEqual(apparatusCues(type,{...reflux,cooling:false}).map(x=>x[1]),['boil']);
+ assert.deepEqual(apparatusCues(type,{...reflux,reflux:false}),[]);
+ assert.deepEqual(apparatusCues('2-6',{lastAction:'deliver'}),[[.24,'burette'],[.65,'burette']]);
+ assert.deepEqual(apparatusCues('2-6',{lastAction:'settings'}),[]);
+ assert.deepEqual(apparatusCues('2-7',{mode:'precipitation',stage:2}).map(x=>x[1]),['flask','filter']);
+ assert.deepEqual(apparatusCues('1-4',{route:'steel',steelMethod:'electric',stage:1}).map(x=>x[1]),['arc']);
+ assert.deepEqual(apparatusCues('2-2',{gas:false}),[]);
+ assert.deepEqual(apparatusCues('3-2',{active:false}),[]);
+});
+
+test('كل مقطع مستقل ومرخص وكتلة القائمة تساوي الملفات المقروءة',()=>{
+ const {recordings,totalBytes}=JSON.parse(readFileSync(new URL('../src/audio/manifest.json',import.meta.url),'utf8'));
+ assert.equal(recordings.length,134);assert.equal(new Set(recordings.map(r=>r.sha256)).size,134);
+ const fresh=recordings.filter(r=>/-[1-4]\.(mp3|wav)$/.test(r.file));assert.equal(fresh.length,126);
+ assert.equal(new Set(fresh.map(r=>r.sourceSha256)).size,45);
+ assert.equal(recordings.reduce((total,r)=>total+r.bytes,0),totalBytes);
+ assert.ok(fresh.every(r=>r.license==='CC0-1.0'&&r.duration>0&&r.peak<0&&r.rms>-60));
 });

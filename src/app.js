@@ -171,13 +171,13 @@ async function renderRoute() {
   });
   let pageTitle = 'جرّب، لاحظ، افهم';
   if (route === 'home') homePage();
-  else if (/^films$|^film-[1-5](-\d+)?$/.test(route)) {
+  else if (/^films$|^film-[1-5](?:-\d+(?:-\d+)?)?$/.test(route)) {
     pageTitle = 'أفلام الكيمياء';
-    const [,n,l] = route.split('-').map(Number);
+    const [,n,l,shot] = route.split('-').map(Number);
     main.innerHTML='<div id="film-view" tabindex="-1" aria-label="قاعة أفلام الكيمياء"></div>';
     const {openCinema}=await import('./cinema/player.js');
     if(generation!==ownGeneration)return;
-    const close=openCinema(main.firstElementChild,n,l,{read:readLocal,write:writeLocal});
+    const close=openCinema(main.firstElementChild,n,l,{read:readLocal,write:writeLocal},shot);
     if(close)cleanups.push(close);
   }
   else if (route === 'practice') {pageTitle = 'مساحة التدريب'; practicePage();}

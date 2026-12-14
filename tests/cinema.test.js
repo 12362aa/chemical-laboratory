@@ -71,16 +71,16 @@ test('Each live action has a sound cue inside its own scene and an intact, uniqu
   assert.deepEqual(cues.map(e=>e.file).sort(),names);
   assert.equal(manifest.events.length,names.length);
   assert.equal(new Set(manifest.events.map(e=>e.sha256)).size,names.length);
-  assert.equal(cues.filter(e=>e.real).length,80);
-  assert.equal(cues.filter(e=>!e.real).length,163);
+  assert.equal(cues.filter(e=>e.real).length,939);
+  assert.equal(cues.filter(e=>!e.real).length,138);
   for(const [i,ev] of cues.entries()){
     const m=manifest.events[i],s=films[ev.film-1].scenes[ev.scene];
-    assert.ok(s.live&&s.key===m.lesson&&ev.label&&ev.start>=s.start&&ev.end<=s.start+s.d);
+    assert.ok(!s.quiz&&!s.example&&!s.context&&s.key===m.lesson&&ev.label&&ev.start>=s.start&&ev.end<=s.start+s.d);
     assert.ok(m.peakDb< -6&&m.action>=ev.start&&m.action<=ev.end);
     assert.ok(Math.abs(ev.end-ev.start-m.duration)<0.00001);
     for(const key in ev)assert.equal(ev[key],m[key]);
     assert.equal(digest('sfx/'+ev.file),m.sha256);
-    if(i&&ev.film===cues[i-1].film)assert.ok(ev.start-cues[i-1].end>=1);
+    if(i&&ev.film===cues[i-1].film)assert.ok(ev.start-cues[i-1].end>=.20);
   }
   for(const f of films)for(const s of f.scenes.filter(s=>s.live))assert.ok(cues.some(e=>e.film===f.number&&e.scene===s.id));
 });
@@ -90,4 +90,27 @@ test('The final titration drop is timed to the last contact before decolourisati
   const drops=manifest.events.filter(m=>m.film===2&&m.scene===s.id);
   assert.equal(drops.length,2);
   assert.ok(Math.abs(drops.at(-1).action-s.start-s.d*.53)<1/24);
+});
+
+test('Every appearance of the crusher follows the gear, fracture, falling chips and conveyor',()=>{
+  const timings=[.102,.262,.48,.734];
+  for(const id of [98,99,102,103,104,106,107]){
+    const s=films[0].scenes[id];
+    const events=manifest.events.filter(m=>m.film===1&&m.scene===id);
+    assert.deepEqual(events.map(m=>m.file.split('-')[2]),['gear','fracture','gravel','conveyor']);
+    events.forEach((m,i)=>{
+      assert.ok(m.real&&Math.abs(m.action-s.start-s.d*timings[i])<1/24);
+      assert.ok(m.parts.length>=2);
+    });
+  }
+});
+test('Foley recipes have traceable source hashes and intact public credits',()=>{
+  const credits=data('sfx/CREDITS.md').toString('utf8');
+  for(const [name,source] of Object.entries(manifest.sources)){
+    assert.equal(source.license,'CC0-1.0');
+    assert.ok(credits.includes(source.page)&&credits.includes(source.creator));
+    assert.equal(source.sourceSha256,manifest.rawSHA256[name]);
+  }
+  for(const m of manifest.events)for(const [key] of m.parts)assert.match(manifest.rawSHA256[key],/^[0-9a-f]{64}$/);
+  assert.equal(new Set(manifest.events.map(m=>m.lesson)).size,61);
 });

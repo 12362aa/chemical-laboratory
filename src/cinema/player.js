@@ -42,19 +42,26 @@ function hall(root,storage){
 }
 const button=(id,t,label=t)=>`<button type="button" data-do="${id}" aria-label="${label}" title="${label}">${t}</button>`;
 const option=(value,label)=>`<option value="${value}">${label}</option>`;
-export function openCinema(root,n,lesson,storage){
+export function openCinema(root,n,lesson,storage,shot){
   const film=films[n-1];
   if(!film){hall(root,storage);return null}
   const {duration,scenes}=film,chapters=intros(film);
   const start=chapters[lesson-1],stored=Number(storage.read(position(n),0));
-  let t=start?.start??(stored>0&&stored<duration?stored:0);
+  const target=scenes[shot-1];
+  let t=(target&&target.lesson===lesson?target.start:start?.start)??(stored>0&&stored<duration?stored:0);
   const events=cues.filter(e=>e.film===n);
+  const actions=new Map();
+  for(const [index,event] of events.entries()){
+    if(!actions.has(event.scene))actions.set(event.scene,[]);
+    actions.get(event.scene).push({index,event});
+  }
   const recorded=events.some(e=>e.real);
   const key='chemical-cinema-favs-'+n,settings='chemical-cinema-prefs';
   const prefs=storage.read(settings,{})||{};
   const rates=[.5,.75,1,1.25,1.5,2];
   let rate=rates.includes(prefs.rate)?prefs.rate:1;
   let mode=['real','off','all'].includes(prefs.mode)?prefs.mode:'all';
+  let volume=Number.isInteger(prefs.volume)&&prefs.volume>=0&&prefs.volume<=100?prefs.volume:100;
   let hold=!!prefs.hold, repeat=false;
   const marks=storage.read(key,[]);
   const saved=new Set(Array.isArray(marks)?marks.filter(i=>scenes[i]):[]);
@@ -82,18 +89,21 @@ export function openCinema(root,n,lesson,storage){
       </div>
     </div>
     <div class="reel-strip">
+      <label>مستوى الصوت <input id="reel-volume" type="range" dir="ltr" min="0" max="100" value="${volume}"><output for="reel-volume">${ar(volume)}٪</output></label>
       <label><input id="reel-hold" type="checkbox"> توقّف قبل الحل</label>
       ${button('repeat','تكرار المشهد')}${button('save','☆ احفظ المشهد')}${button('read','تكبير الشرح')}
+      <a id="reel-link" aria-label="رابط مباشر لبداية المشهد الحالي">رابط المشهد</a>
       <a id="reel-lesson">افتح الدرس في المعمل ←</a>
     </div>
     <div class="reel-current"><strong></strong> <span></span></div>
     <div class="reel-shelf">
       <div class="reel-tools"><label>ابحث في الفيلم<input type="search" id="reel-find" placeholder="اكتب كلمة من الشرح"></label>
-        <label>عرض<select id="reel-kind">${[['chapters','فهرس الدروس'],['all','كل المشاهد'],['live','التجارب والنماذج'],['reaction','المعادلات والشروط'],['example','أمثلة محلولة'],['quiz','أسئلة'],['saved','محفوظاتي']].map(a=>option(...a)).join('')}</select></label></div>
+        <label>عرض<select id="reel-kind">${[['chapters','فهرس الدروس'],['all','كل المشاهد'],['live','التجارب والنماذج'],['reaction','المعادلات والشروط'],['foley','دليل المؤثرات'],['example','أمثلة محلولة'],['quiz','أسئلة'],['saved','محفوظاتي']].map(a=>option(...a)).join('')}</select></label></div>
       <div id="reel-list" aria-label="انتقل إلى المشهد"></div>
     </div>
     <details class="reel-help"><summary>عن الرسم والصوت ومفاتيح المشغّل</summary>
     <p>عدد الجسيمات والأبعاد والزمن تقريبية. نماذج الروابط تقارن البنية قبل التفاعل وبعده. المشاهد للدراسة فقط، فلا تنفّذ التجارب بنفسك.</p>
+    <p>اضغط مطولًا على «رابط المشهد» أو انقره بزر الفأرة الأيمن لنسخ رابط يبدأ من المشهد الحالي. اختر «دليل المؤثرات» في فهرس الفيلم وابحث عن حركة محددة للرجوع إلى اللحظة التي تسبقها. يظل اختيارك للصوت ساريًا عند التنقل.</p>
     <p>اختَر «التسجيلات فقط» لسماع أصوات الأجهزة دون التمثيل التعليمي للظواهر الصامتة. يحفظ المتصفّح موضعك وتفضيلاتك على هذا الجهاز عند إتاحة التخزين.</p>
     <p>المسافة للتشغيل والإيقاف. السهمان للتنقّل خمس ثوانٍ، وعند تحديد شريط الزمن ينتقل السهم عُشر ثانية. اضغط <bdi>M</bdi> للكتم و<bdi>F</bdi> لملء الشاشة.</p></details>`;
   const stage=$('.reel-stage'),canvas=$('canvas'),seek=$('#reel-time'),elapsed=$('#reel-elapsed');
@@ -116,10 +126,18 @@ export function openCinema(root,n,lesson,storage){
   }
   let paint,playing=false,frameId=0,origin=performance.now(),from=t,prev=-1,stamp='',lastSaved=-1,lastTick=-100;
   let current,pausedAt=-1,lastMode=mode==='off'?'all':mode;
-  const where=time=>scenes.findLast(s=>s.start<=time)||scenes[0];
+  function where(time){
+    if(current&&time>=current.start&&time<current.start+current.d)return current;
+    let lo=0,hi=scenes.length;
+    while(lo+1<hi){
+      const mid=(lo+hi)>>>1;
+      if(scenes[mid].start<=time)lo=mid;else hi=mid;
+    }
+    return scenes[lo];
+  }
   const now=()=>playing?Math.min(duration,from+(performance.now()-origin)*rate/1000):t;
   const persist=()=>{storage.write(position(n),t);storage.write('chemical-cinema-last',n)};
-  const preferences=()=>storage.write(settings,{mode,rate,hold});
+  const preferences=()=>storage.write(settings,{mode,rate,hold,volume});
   function flag(b,v){get(b).setAttribute('aria-pressed',String(v))}
   function mark(){
     const marked=saved.has(current.id);
@@ -127,13 +145,35 @@ export function openCinema(root,n,lesson,storage){
     get('save').setAttribute('aria-label',marked?'أزِل من محفوظاتي':'احفظ المشهد');
     flag('save',marked);
   }
+  let selected;
+  let lastAction,actionRow;
   function highlight(){
     const id=kind.value==='chapters'&&!find.value?chapters[current.lesson-1].id:current.id;
-    list.querySelector('[aria-current]')?.removeAttribute('aria-current');
-    list.querySelector('[data-id="'+id+'"]')?.setAttribute('aria-current','true');
+    const row=kind.value==='foley'?nearestAction():list.querySelector('[data-id="'+id+'"]');
+    if(row===selected)return;
+    selected?.removeAttribute('aria-current');
+    selected=row;selected?.setAttribute('aria-current','true');
+  }
+  function nearestAction(){
+    const group=actions.get(current.id)||[];
+    const entry=group.find(x=>x.event.end>t)??group.at(-1);
+    if(lastAction!==entry){
+      lastAction=entry;
+      actionRow=entry&&list.querySelector('[data-cue="'+entry.index+'"]');
+    }
+    return actionRow;
   }
   function fill(){
+    lastAction=actionRow=undefined;
     const term=fold(find.value.trim());
+    if(kind.value==='foley'){
+      list.innerHTML=events.map((e,i)=>{
+        const s=scenes[e.scene],type=e.real?'تسجيل حركة':'تمثيل تعليمي';
+        if(term&&!fold([s.heading,e.label,type].join(' ')).includes(term))return '';
+        return `<button type="button" data-id="${s.id}" data-cue="${i}"><bdi>${clock(e.start)}</bdi><span><b>${safe(e.label)}</b><small>${type} · ${safe(s.heading)}</small></span></button>`;
+      }).join('')||'<p>لا توجد مؤثرات مطابقة.</p>';
+      highlight();return;
+    }
     const source=kind.value==='chapters'&&!term?chapters:scenes;
     list.innerHTML=source.filter(s=>(['chapters','all'].includes(kind.value)||(kind.value==='saved'?saved.has(s.id):s[kind.value]))&&
       (!term||fold([s.heading,s.tag,s.text,s.equation,s.conditions].join(' ')).includes(term))).map(s=>`<button type="button" data-id="${s.id}"><bdi>${clock(s.start)}</bdi>
@@ -148,6 +188,7 @@ export function openCinema(root,n,lesson,storage){
     if(id!==stamp){
       stamp=id;
       get('answer').hidden=!s.quiz||!!answer;
+      $('#reel-link').href='#film-'+n+'-'+s.lesson+'-'+(s.id+1);
       $('#reel-lesson').href=film.link(s.lesson).replace('./index.html','');
       $('.reel-current strong').textContent=s.heading;
       $('.reel-current span').textContent=' · '+(answer?'الإجابة':s.tag)+' · '+s.pages;
@@ -155,10 +196,11 @@ export function openCinema(root,n,lesson,storage){
       canvas.setAttribute('aria-label',s.heading+'، '+(answer?'الإجابة':s.tag));
       mark();highlight();
     }
-    const cued=events.find(e=>t>=e.start&&t<e.end+.45&&mode!=='off'&&(e.real||mode==='all'));
+    const cued=mode==='off'?null:actions.get(s.id)?.findLast(({event:e})=>t>=e.start&&t<e.end+.45&&(e.real||mode==='all'))?.event;
     const message=cued?(cued.real?'تسجيل · ':'تمثيل تعليمي · ')+cued.label:'';
     if($('#reel-event').textContent!==message)$('#reel-event').textContent=message;
     if(prev!==Math.floor(t*10)){
+      if(kind.value==='foley')highlight();
       prev=Math.floor(t*10);seek.value=String(t);elapsed.textContent=clock(t);
       seek.setAttribute('aria-valuetext',clock(t)+' من '+clock(duration));
       seek.style.setProperty('--played',100*t/duration+'%');
@@ -237,16 +279,34 @@ export function openCinema(root,n,lesson,storage){
   render();fill();showState();
   listen($('#reel-change'),'change',e=>{location.hash='film-'+e.target.value});
   listen($('#reel-rate'),'change',e=>{rate=Number(e.target.value);preferences();sync()});
+  audio.volume(volume/100);
+  listen($('#reel-volume'),'input',e=>{
+    volume=Number(e.target.value);
+    audio.volume(volume/100);
+    $('output[for="reel-volume"]').value=ar(volume)+'٪';
+    preferences();
+  });
   listen(select,'change',()=>sound(select.value));
   listen($('#reel-hold'),'change',e=>{hold=e.target.checked;preferences()});
   listen(seek,'input',()=>seekTo(Number(seek.value)));
-  listen(find,'input',fill);listen(kind,'change',fill);
+  listen(find,'input',fill);listen(kind,'change',()=>{
+    find.placeholder=kind.value==='foley'?'ابحث باسم الحركة أو الدرس':'اكتب كلمة من الشرح';
+    fill();
+  });
   listen(list,'click',e=>{
     const entry=e.target.closest('[data-id]');
     if(!entry)return;
-    seekTo(scenes[Number(entry.dataset.id)].start);
+    const event=events[Number(entry.dataset.cue)],scene=scenes[Number(entry.dataset.id)];
+    // In rapid sequences the lead-in must never replay the preceding action.
+    const previous=event&&events[Number(entry.dataset.cue)-1];
+    seekTo(event?Math.max(scene.start,previous?.end??0,event.start-.85):scene.start);
     stage.scrollIntoView({block:'nearest',behavior:'instant'});
     get('play').focus({preventScroll:true});
+  });
+  listen($('#reel-link'),'click',e=>{
+    if(!e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.currentTarget.hash===location.hash){
+      e.preventDefault();seekTo(current.start);
+    }
   });
   on('play',play);listen(canvas,'click',play);
   on('read',()=>reading(!stage.classList.contains('reading')));

@@ -1,3 +1,4 @@
+import {publishOperation} from '../src/labs/operation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -13,8 +14,8 @@ function harness(){
  const media={matches:true,addEventListener(){},removeEventListener(){}};
  const document={querySelector(){return true;},createElement(){return stage;}};
  let lost=false,disposed=0;const loadReflux=async()=>({mountRefluxBench:()=>({render:()=>!lost,dispose:()=>disposed++})});
- const names=['h','chemHTML','createNotebook',...Object.keys(chemistry),'distillationFrameFromState','loadReflux','document','matchMedia','cancelAnimationFrame','requestAnimationFrame'];
- const values=[String,String,()=>({record(){},destroy(){}}),...Object.values(chemistry),()=>({}),loadReflux,document,()=>media,()=>{},()=>0];
+ const names=['publishOperation','h','chemHTML','createNotebook',...Object.keys(chemistry),'distillationFrameFromState','loadReflux','document','matchMedia','cancelAnimationFrame','requestAnimationFrame'];
+ const values=[publishOperation,String,String,()=>({record(){},destroy(){}}),...Object.values(chemistry),()=>({}),loadReflux,document,()=>media,()=>{},()=>0];
  const mount=new Function(...names,source+';return mountLab;')(...values);
  const dispose=mount(host,{id:'5-25',title:'أسترة',lab:{type:'organic-esterification',title:'أسترة'}});
  const action=act=>listeners.click({target:{closest:s=>s==='[data-act]'?{dataset:{act}}:null}});

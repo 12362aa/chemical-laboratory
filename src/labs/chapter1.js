@@ -1,3 +1,4 @@
+import {publishOperation} from './operation.js';
 import {escapeHTML as h,chemHTML,createNotebook} from './kit.js';
 import {elements,orbitalState,ironReactions,oxideReactions,furnaceState,oreIronFraction,superscript} from '../chemistry/chapter1.js';
 import {elementPhoto} from './element-photos.js';
@@ -91,6 +92,7 @@ export function labShell(host,lesson,{controls,initial,draw,act,readings,note,ph
    if(nextMarkup!==markup){scene.innerHTML=nextMarkup;markup=nextMarkup;}
   }
   onFrame?.(state,phase,clock);
+  if(lesson.id==='1-4'||lesson.id==='2-6'||lesson.id==='2-7')publishOperation(host,phase,state);
   host.dataset.motion=paused?'paused':'running';
   if(updateReadings&&credit){const nextCredit=photoCredit(state);if(nextCredit!==currentCredit){credit.innerHTML=nextCredit;currentCredit=nextCredit;}}
   if(updateReadings||readingsFollowMotion){
@@ -402,6 +404,7 @@ function mountIron(host,lesson){let drawIron;
  const dissolves=r=>oxide?['acid2','acid3','acid4'].includes(r.id):['hcl','dilute','concentrated'].includes(r.id);
  const requiresHeat=r=>oxide?/°C|تسخين|ساخن|أعلى/.test(r.conditions):r.needsHeat;
  return labShell(host,lesson,{
+ onFrame:(s,p)=>{if(!oxide)publishOperation(host,p,{...s,gas:s.reacted&&Boolean(catalog.find(r=>r.id===s.id)?.gas)});},
  initial:()=>({id:catalog[0].id,added:false,heated:false,removed:false,reacted:false,animateReaction:false}),
  controls:s=>select(oxide?'السهم والعامل والشرط':'المادة المضافة','reaction',catalog.map(r=>[r.id,oxide?`${r.from} → ${r.to}`:r.label]),s.id)+button('heat','تفعيل/فصل التسخين')+button('add',oxide?'نفّذ التحويل':'أضف المادة')+(!oxide?button('scratch','أزل الطبقة الواقية بالحك'):''),
  act:(s,a,v)=>{

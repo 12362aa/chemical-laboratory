@@ -1,3 +1,4 @@
+import {publishOperation} from './operation.js';
 import {escapeHTML as esc,chemHTML,createNotebook} from './kit.js';
 import {weakIonization,hiEquilibriumConstant,acidBaseStateFromPH,acidBaseStateFromHydrogen,acidBaseStateFromHydroxide,dissolutionState,symbolicComposition} from '../chemistry/chapter3.js';
 import {mountChapter3Scene,renderSceneAfterReveal} from './chapter3-scene.js';
@@ -160,6 +161,7 @@ export function mountLab(host,lesson){
  }
  let ionizationPortrait=false;
  function render(){
+  if(type==='collision-surface')publishOperation(host,state.stage,state);
   updateControls();
   if(type==='solubility-crystals')state.solubilityPortrait=host.querySelector('.lab-viewport').clientWidth<600;
   if(type==='ostwald-flask')ionizationPortrait=host.querySelector('.lab-viewport').clientWidth<600;
@@ -185,7 +187,7 @@ export function mountLab(host,lesson){
  function advance(amount){state.phase+=amount;state.actionAge+=amount;if(type==='pressure-piston')state.displayVolume+=(state.volume-state.displayVolume)*Math.min(1,amount*4);if(type==='mass-action'&&state.actionAge>=1)state.colorAdded+=(state.added-state.colorAdded)*Math.min(1,amount*3);if(state.active)state.stage=Math.min(1,state.stage+amount*.12);if(type==='thermal-catalyst'){const target=state.bath==='cold'?.08:state.bath==='hot'?.88:.47;state.display+=(target-state.display)*Math.min(1,amount*2);if(state.mode==='photo'&&state.light)state.shade=Math.min(.88,state.shade+amount*.055);}render();}
  function schedule(){if(!disposed&&playing&&!frame)frame=requestAnimationFrame(tick);}
  function tick(t){frame=0;if(disposed||!playing)return;if(t-last>=60){advance(Math.min(.12,(t-last||60)/1000));last=t;}schedule();}
- function setPlaying(value){playing=value;const button=host.querySelector('[data-action="pause"]');button.textContent=playing?'إيقاف الحركة':'استئناف الحركة';button.setAttribute('aria-pressed',String(!playing));if(!playing){cancelAnimationFrame(frame);frame=0;}else{last=0;schedule();}}
+ function setPlaying(value){playing=value;host.dataset.motion=playing?'running':'paused';const button=host.querySelector('[data-action="pause"]');button.textContent=playing?'إيقاف الحركة':'استئناف الحركة';button.setAttribute('aria-pressed',String(!playing));if(!playing){cancelAnimationFrame(frame);frame=0;}else{last=0;schedule();}}
  const rememberSolubility=kind=>{const f=solubilityFrameState(state);state.solubilityFrom={volume:f.displayedVolume,addedUnits:f.displayedUnits,dissolvedMoles:f.dissolvedMoles};state.actionKind=kind;state.actionAge=0;};
  const rememberIonization=kind=>{state.ionizationFrom=captureIonizationState(state);state.actionKind=kind;state.actionAge=0;};
  host.addEventListener('input',event=>{const el=event.target.closest('[data-field]');if(!el)return;

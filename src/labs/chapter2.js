@@ -1,3 +1,4 @@
+import {publishOperation} from './operation.js';
 import {chemHTML,escapeHTML as h} from './kit.js';
 import {anions,cations,qualitativeResult,titrationState,titrationConcentration,indicators,hydrateAnalysis,gravimetricMass,moleRelationships,aluminiumElectronMoles} from '../chemistry/chapter2.js';
 import {labShell,svg,svgText,testTube,particleCloud,fieldSelect as select,labButton as button,plainChem,gasBubbles,burner} from './chapter1.js';
@@ -126,6 +127,7 @@ function qualitative(host,lesson,mountScene){
     return scene.render(qualitativeFrameState({state:s,test:t,result:r,original,phase,clock}));
    },dispose:scene.dispose};
   }),
+  onFrame:(s,p)=>publishOperation(host,p,{gas:s.added&&Boolean(result(s).gas)}),
   initial:()=>({id:items[0].id,key:items[0].tests[0].key,added:false,follow:'none'}),
   controls:s=>select(kind==='cation'?'الكاتيون المختبر':'الأنيون المختبر','sample',items.map(i=>[i.id,`${i.name} ${i.symbol}`]),s.id)+
    select('الكاشف والشرط الموثقان','test',get(s).tests.map(t=>[t.key,t.reagent]),s.key)+

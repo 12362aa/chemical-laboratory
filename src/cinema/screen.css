@@ -33,7 +33,7 @@
 .reel-go span{margin-inline-end:6px}
 .reel-bar,.reel-strip{justify-content:start;font-size:17px;font-weight:700;color:var(--muted)}
 .reel-bar a,.reel-strip a{color:var(--brand)!important}
-.reel-bar select,.reel-strip a{margin-inline-start:auto}
+.reel-bar select,.reel-strip #reel-lesson{margin-inline-start:auto}
 .reel-title{margin:14px 0 20px;line-height:1.45;font-size:clamp(24px,3.6cqi,36px)}
 .reel-stage{background:#070f20;border-radius:18px;overflow:hidden;color:#deecff;box-shadow:0 15px 28px #07172a18;scroll-margin-top:112px}
 .reel-picture{position:relative}
@@ -113,3 +113,5 @@
 @media(prefers-reduced-motion:reduce){#film-view .mol-film{animation:none}}
 @container(min-width:1000px){#film-view .reel-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.header-nav a[data-nav=films]{display:none}}
+#film-view #reel-volume{width:104px;min-width:0;cursor:pointer}
+.reel-strip output{min-width:2.6em;font-variant-numeric:tabular-nums}
